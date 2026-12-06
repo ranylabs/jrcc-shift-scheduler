@@ -109,3 +109,9 @@ The old URL https://ranylabs.github.io/jrcc-shift-scheduler/ now automatically r
 Employee cards now have one compact 62px summary row (about one third shorter). The primary details button covers its background, including blank space. Arrow and deactivate/reactivate buttons remain independent sibling controls above it; clicks inside the editor do not toggle the card. Expanded state is exposed to assistive technology, and the full details button supports keyboard activation. Touch action heights are preserved.
 
 Verified on 2026-12-06: GitHub Pages workflow run 47655309304 succeeded; opening the old root URL in Chrome ended at the canonical Firebase app and showed a cloud connection. All 37 source tests pass (36 existing plus the redirect test), and the production build passes. Live desktop/mobile checks covered compact card geometry, empty-space hit targets, opening/closing and editing-field focus without saving. No staff statuses, schedule cells, account bindings, backend rules or notification settings were changed by this frontend update.
+
+## PDF availability labels
+
+PDF export hides the secondary imported constraint only when a morning/night shift is assigned, and removes the extra letter padding so the shift stays centered. Unassigned full-day ח remains at the configured size; unassigned ח·ב and ח·ל use exactly 50% of that size. Normal screen labels remain unchanged and are restored after export. No export setting or new button is required.
+
+Verified on 2026-12-06 with fictional local employees and the real ScheduleCell/CalendarGrid, html2canvas and jsPDF: assigned M/N secondary labels were hidden, full-day labels measured 16px and partial labels 8px, and normal labels returned to 16px after export. The exported PDF was rendered with Poppler and visually inspected. The production build passed. No live records or backend rules changed.
