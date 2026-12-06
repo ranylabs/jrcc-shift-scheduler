@@ -115,3 +115,9 @@ Verified on 2026-12-06: GitHub Pages workflow run 47655309304 succeeded; opening
 PDF export hides the secondary imported constraint only when a morning/night shift is assigned, and removes the extra letter padding so the shift stays centered. Unassigned full-day ח remains at the configured size; unassigned ח·ב and ח·ל use exactly 50% of that size. Normal screen labels remain unchanged and are restored after export. No export setting or new button is required.
 
 Verified on 2026-12-06 with fictional local employees and the real ScheduleCell/CalendarGrid, html2canvas and jsPDF: assigned M/N secondary labels were hidden, full-day labels measured 16px and partial labels 8px, and normal labels returned to 16px after export. The exported PDF was rendered with Poppler and visually inspected. The production build passed. No live records or backend rules changed.
+
+## Readable on-screen availability markers
+
+Imported availability-only labels use regular 400 weight, including full-day ח. Partial ח·ב/ח·ל labels use 65% of the configured shift-letter size, bounded to 12–16px for on-screen readability. Secondary availability labels also use regular weight. Assigned shift typography is unchanged. PDF partial labels retain exactly half the configured size, and secondary labels beside M/N remain hidden only during PDF export.
+
+Verified in the existing fictional local preview at 22px/700 shift typography: normal partial labels 14.3px/400, full-day labels 22px/400, shifts 22px/700; PDF partial labels 11px/400 and secondary labels hidden. The production build passed and the frontend update was deployed. No records, backend rules or user theme preferences were modified.

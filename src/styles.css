@@ -616,6 +616,14 @@ select {
   position: relative;
   overflow: hidden;
 }
+.schedule-cell .schedule-cell__letter--availability {
+  font-weight: 400 !important;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.schedule-cell .schedule-cell__letter--partial-availability {
+  font-size: clamp(12px, calc(var(--shift-letter-size) * .65), 16px) !important;
+}
 .schedule-cell .availability-marker--alongside {
   position: absolute;
   inset-inline-end: 3px;
@@ -623,7 +631,7 @@ select {
   max-width: calc(100% - 6px);
   font-family: inherit;
   font-size: max(10px, calc(var(--shift-letter-size) * .58));
-  font-weight: var(--shift-letter-weight);
+  font-weight: 400;
   color: var(--shift-letter-color);
   line-height: 1;
   white-space: nowrap;

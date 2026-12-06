@@ -17,6 +17,7 @@ export default function ScheduleCell({ value, onClick, blockedShifts = [], label
 
   const unavailableLabel = blockedShifts.length === 2 ? 'ח' : blockedShifts.includes('M') ? 'ח·ב' : blockedShifts.includes('N') ? 'ח·ל' : '';
   const conflict = blockedShifts.includes(normalizedValue);
+  const availabilityOnly = !label && !!unavailableLabel;
   const partialOnly = !label && blockedShifts.length === 1 && !!unavailableLabel;
   return (
     <button
@@ -26,7 +27,7 @@ export default function ScheduleCell({ value, onClick, blockedShifts = [], label
       aria-label={`${accessibleLabel}${label ? `, שיבוץ ${label}` : ', ללא שיבוץ'}${unavailableLabel ? `, אי־זמינות ${unavailableLabel}` : ''}${conflict ? ', התנגשות עם השיבוץ' : ''}`}
       title={unavailableLabel ? `אי־זמינות: ${unavailableLabel}${conflict ? ' · השיבוץ הקיים נשמר ודורש בדיקה' : ''}` : undefined}
     >
-      <span className={`schedule-cell__letter schedule-cell__letter--${variantValue || 'empty'}${partialOnly ? ' schedule-cell__letter--partial-availability' : ''}`}>{label || unavailableLabel}</span>
+      <span className={`schedule-cell__letter schedule-cell__letter--${variantValue || 'empty'}${availabilityOnly ? ' schedule-cell__letter--availability' : ''}${partialOnly ? ' schedule-cell__letter--partial-availability' : ''}`}>{label || unavailableLabel}</span>
       {unavailableLabel && label ? <span className="availability-marker availability-marker--alongside" aria-hidden="true">{unavailableLabel}</span> : null}
     </button>
   );
