@@ -1,6 +1,6 @@
 import { MAX_AVAILABILITY_FILE_BYTES, normalizeAvailabilityPayload } from '../engine/availabilityImport.js';
 
-const LOCAL_CALENDARS = ['http://127.0.0.1:4173', 'http://127.0.0.1:4174', 'http://localhost:4173', 'http://localhost:4174'];
+const LOCAL_CALENDARS = ['https://jrcc-team-calendar.web.app', 'http://127.0.0.1:4173', 'http://127.0.0.1:4174', 'http://localhost:4173', 'http://localhost:4174'];
 
 export function calendarOrigins(configured = '') {
   return new Set([...LOCAL_CALENDARS, ...configured.split(',').map(value => value.trim()).filter(Boolean)].map(value => {
