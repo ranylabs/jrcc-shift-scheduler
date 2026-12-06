@@ -4,3 +4,6 @@ dist/
 .DS_Store
 desktop-wrapper/
 desktop-wrapper/**
+
+.firebase/
+*-debug.log

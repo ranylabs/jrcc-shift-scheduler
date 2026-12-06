@@ -1,33 +1,25 @@
-# One-way connection to jrcc-shift-scheduler
+# One-way availability import
 
-The companion scheduler change implements direct transfer and file import on an isolated feature branch. No deployment, cloud provisioning or real-data migration was performed. The live GitHub Pages app needs the reviewed change published before either import route works there.
+Calendar: https://jrcc-team-calendar.web.app/
 
-## User workflow
+Scheduler: https://workflow-arangement.web.app/
 
-1. Open the required month in the calendar and switch to administrator demo mode.
-2. Click **העבר לסידור העבודה**. Keep the calendar tab open. The scheduler opens in a second tab; sign in there within three minutes.
-3. The scheduler opens a preview automatically after its existing authentication and allowlist checks. Review employee mapping. Unique exact names and known mappings are suggested; unmatched or ambiguous employees require explicit mapping or skipping. Employees are never created automatically.
-4. If the file/transfer month differs, explicitly switch to that month in the preview. Apply only after loading completes.
-5. Click **החלת אי־הזמינות**. Assignments stay in place. Conflicting morning/night assignments receive a warning marker for manual resolution.
+Both are hosted in the existing Spark Firebase project without billing activation. Google authentication is still required; sending a message from a trusted page does not bypass the scheduler's allowlist.
 
-This is a user-triggered **one-way snapshot**. Receipt means the preview opened, not that the user applied it or that a cloud save completed. Calendar changes require sending again. The scheduler sends only receipt/error control messages back, never scheduling data. Nothing writes back to the calendar.
+## Workflow
 
-Fallback: calendar **ייצוא → לסידור עבודה · CSV** or **נתונים מובנים · JSON**; scheduler **ייבוא אי־זמינות → בחירת קובץ**. The wide monthly table CSV is for human use and is deliberately rejected by the importer.
+1. Select a month in the calendar and click **העבר לסידור העבודה** as an administrator.
+2. Sign in to the scheduler if needed. Its preview opens with the selected month only. The online calendar uses real scheduler employee IDs, so the existing team matches automatically.
+3. Review conflicts and employee matches, then explicitly apply. A different month requires an explicit month switch. Unmatched/duplicate names require mapping or skipping; no employees are created automatically.
+4. Import-only saves replace only the month's `availabilityImport` metadata and timestamps. Assignments, manual constraints, recurring restrictions, assignment metadata and events remain unchanged. Conflicts remain assigned and are flagged. An empty reviewed snapshot clears imported blocks only.
 
-## Hosting and trust configuration
+This is a manual one-way snapshot. Send again after editing the calendar. The receiver returns control acknowledgements only, never schedule data. Private notes, emails and profiles are excluded. File JSON/row CSV import is the fallback; the human-facing wide CSV is rejected.
 
-- Calendar target is `SCHEDULER_URL` in `src/transfer.js`: `https://ranylabs.github.io/jrcc-shift-scheduler/`.
-- Scheduler receiver accepts exact local calendar origins `http://127.0.0.1:4173`, `http://127.0.0.1:4174` and their `localhost` equivalents. Other ports require configuration.
-- For a future hosted calendar, set scheduler build variable `VITE_CALENDAR_ORIGINS` to its exact origin (comma-separated if necessary), then rebuild. This is a public origin allowlist, not a secret or an authentication replacement.
-- The receiver requires the original opener window, trusted origin and per-transfer random nonce. Data travels only through `postMessage` with an explicit target origin, never through query parameters, shared storage or a cloud bypass. Query parameters contain only the nonce and source origin.
-- Popup blockers, browser opener isolation and expired transfers can prevent direct transfer. Use file import in that case. Authentication and Firestore permissions remain the scheduler's existing responsibility.
-- Only calendar administrators can start export/transfer. Phase 1 roles are mock local authorization; use no real private data.
+## Trust and storage
 
-## Preservation and replacement rules
+The sender's target is the Firebase scheduler URL. The receiver accepts the exact hosted calendar origin and loopback 4173/4174 defaults. Configure additional exact origins with `VITE_CALENDAR_ORIGINS`. It validates opener identity, transfer nonce and payload schema. Transfer URLs contain no employee data. Popup blockers and opener isolation may require the file fallback.
 
-Imported blocks are stored in a separate monthly `availabilityImport` namespace. They are not M/N assignments or manual full-day constraints. Reimport replaces only that namespace for the month, preserving schedule assignments, assignment metadata, manual constraints, recurring restrictions, employees and day events. It is idempotent for the same mapping/content. A valid empty snapshot explicitly clears prior imported blocks after review. Absence of a date is not an assertion of availability.
-
-The generator and validator combine recurring restrictions with exact-date morning/night blocks, including generation fallback paths. Existing conflicting shifts remain visible and flagged. Undo/history, local persistence, monthly cloud loading and realtime snapshots include the imported namespace. An import-only cloud save writes only this namespace and timestamps, leaving concurrent schedule assignments untouched. Existing broader schedule-edit concurrency behavior is unchanged.
+Imported metadata participates in local history, month loading, Firestore snapshots and dirty detection. Only a pending import writes an availability-only payload; pre-existing broader edit/save behavior is retained. Generator and validator combine recurring restrictions with exact-date blocked shift codes. Night refers to its starting date.
 
 ## Portable JSON contract
 
@@ -62,7 +54,7 @@ The generator and validator combine recurring restrictions with exact-date morni
 | `morning` | ח·ב | true | false |
 | `night` | ח·ל | false | true |
 
-Dates are Gregorian date-only strings. A night restriction belongs to the date the shift begins. Missing records mean **not reported**, not guaranteed availability. Preserve stable IDs when names change; IDs are specific to this app and cannot be assumed to equal the scheduler's IDs.
+Dates are Gregorian date-only strings. A night restriction belongs to the date the shift begins. Missing records mean **not reported**, not guaranteed availability. Preserve stable IDs when names change. The deployed online calendar uses the real scheduler IDs; unrelated source directories must still be reviewed and mapped.
 
 ## Row-based CSV contract
 
@@ -75,6 +67,8 @@ UTF-8 with a BOM, quoted fields and formula-neutralized text:
 
 Only explicit unavailability records produce rows. Boolean strings are `true`/`false`; the importer should parse them strictly. A month with no records produces headers only. The directory for active employees without reports is available in the JSON export. Historical records of inactive/removed employees remain in exports for months containing their reports.
 
-## Verification
+## Verification and status
 
-Calendar: 50 domain/transport tests and syntax checks. Scheduler: 23 parser, validation, reducer, generator, persistence and receiver tests; production Vite build passes. Local browser QA uses the actual sender, receiver, reducer and import UI with synthetic employees, without Firebase. It verifies cross-origin preview transfer, exact-date blocks, preserved M/N assignments, conflict warnings and a 390px mobile dialog. Authenticated cloud round trips and hosted browser policies still need staging verification after an authorized release.
+23 scheduler tests and production build pass. Local browser QA validated CSV and mobile. The hosted calendar has 13 passing Firestore/rules integration tests and five mail-worker tests. Live Chrome verification completed on 2026-12-06 with explicit owner approval: Ran 2026-12-01 full day, Gershon 2026-12-02 morning only, and Moti 2026-12-03 night only transferred through the actual button, automatically matched real IDs and were applied to the cloud-connected scheduler. The existing Ran morning assignment remained assigned and was flagged as conflicting. A canonical SHA-256 signature of all 184 assigned cells, assignment metadata and day events was identical before import, after import and after cleanup: dbd5b74e2a88c731385492faad5854582a2032c876f7a9a7d75f2f4613c199f9. All temporary calendar marks and imported blocks were then cleared through the apps and verified absent by an authorized server read. Immutable audit/tombstone records are intentionally retained. Email authorization and a real email receipt remain pending.
+
+Source is retained on `codex/availability-import-20261206` and in https://github.com/ranylabs/jrcc-shift-scheduler/pull/1 . Main was not pushed after automatic approval review rejected that production-triggering action. The reviewed source was manually deployed to Firebase under the publication request.
