@@ -43,15 +43,9 @@ After login, the app loads theme automatically. Theme changes are auto-saved (de
 Rules are in `firestore.rules`.
 Paste that file in Firebase Console -> Firestore Rules and click **Publish**.
 
-## Deploy (GitHub Pages)
+## Legacy GitHub Pages URL
 
-Deployment is automatic via GitHub Actions on every push to `main`.
-
-- Workflow: `.github/workflows/deploy.yml`
-- Build output: `dist`
-- Site URL: `https://ranylabs.github.io/jrcc-shift-scheduler/`
-
-No manual copy to `docs` is required.
+https://ranylabs.github.io/jrcc-shift-scheduler/ redirects automatically to the canonical Firebase app. The main-branch GitHub Pages workflow publishes only the static legacy-redirect directory, including its 404 fallback. It does not publish a second scheduler frontend. Deploy application changes to Firebase Hosting using the instructions below.
 
 ## Firebase Hosting deployment
 
@@ -64,7 +58,7 @@ npm run build:firebase
 firebase deploy --only hosting --project workflow-arangement
 ```
 
-Do not deploy database rules from this scheduler checkout as part of a frontend update. The calendar's separately tested rules preserve existing scheduler access and protect its new collections. No billing plan was enabled. The GitHub Pages workflow remains configured for main; the current update is retained in draft PR #1 instead of pushing main after automatic approval review rejected that production-triggering push.
+Do not deploy database rules from this scheduler checkout as part of a frontend update. The calendar's separately tested rules preserve existing scheduler access and protect its new collections. No billing plan was enabled. The GitHub Pages workflow now publishes only the explicitly requested legacy redirect from main; the complete application source remains in draft PR #1.
 
 ## Calendar availability import
 
@@ -106,3 +100,12 @@ The reverse flow remains the explicit monthly **העבר לסידור העבוד
 Security: verified legacy scheduler editors alone may write source employees and their matching public projection, in one atomic operation. Unpaired identity changes, hard deletion and private fields in the public directory are rejected. Calendar-only administrators can edit private login details but cannot rename, reorder or create source employees. Regular employees cannot read the raw scheduler employee collection.
 
 Verification on 2026-12-06: 36 scheduler unit tests, 19 Firestore emulator integration tests, 11 daily-email tests and both production builds pass. Tests cover atomic rollback, realtime propagation without manual refresh, order, add/rename/deactivate/reactivate, preserved historical rows, generator exclusions, account isolation and unauthorized access. A transient emulator gRPC read failed once; the full rerun passed all 19 checks. The one-time production migration initialized order/active for 12 existing source IDs using the existing calendar order. Exact collection fingerprints confirmed all 12 saved schedules, calendar reports/actions/notes, private profiles/access and notification settings were unchanged. Existing source operational fields were preserved. Production staff were not renamed/deactivated for testing; mutation scenarios ran only in the emulator.
+
+
+## Legacy URL redirect and compact employee cards
+
+The old URL https://ranylabs.github.io/jrcc-shift-scheduler/ now automatically redirects to https://workflow-arangement.web.app/ using location.replace. Query parameters and fragments are preserved, the destination origin is fixed, and 404 entry points also redirect. A no-JavaScript fallback and a normal link remain available. GitHub Pages publishes only the static legacy-redirect directory; the full application remains on Firebase Hosting. The owner explicitly requested and authorized this redirect. Main contains only that narrow legacy-site update; the full application source remains in draft PR #1.
+
+Employee cards now have one compact 62px summary row (about one third shorter). The primary details button covers its background, including blank space. Arrow and deactivate/reactivate buttons remain independent sibling controls above it; clicks inside the editor do not toggle the card. Expanded state is exposed to assistive technology, and the full details button supports keyboard activation. Touch action heights are preserved.
+
+Verified on 2026-12-06: GitHub Pages workflow run 47655309304 succeeded; opening the old root URL in Chrome ended at the canonical Firebase app and showed a cloud connection. All 37 source tests pass (36 existing plus the redirect test), and the production build passes. Live desktop/mobile checks covered compact card geometry, empty-space hit targets, opening/closing and editing-field focus without saving. No staff statuses, schedule cells, account bindings, backend rules or notification settings were changed by this frontend update.
