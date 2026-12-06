@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { teamOrder } from '../engine/teamDirectory.js';
 import { CELL_CYCLE, ROLE, SHIFT_CODES } from '../engine/constants.js';
 import { normalizeCellText } from '../engine/textNormalize.js';
 import { normalizeUnavailableShiftsByWeekday } from '../engine/employeeAvailability.js';
@@ -109,16 +110,16 @@ export function scheduleReducer(state, action) {
     }
 
     case 'SET_EMPLOYEES': {
-      const employees = (action.payload ?? []).map(normalizeEmployee);
+      const employees = teamOrder((action.payload ?? []).map(normalizeEmployee));
       const selectedEmployeeId = employees.some((employee) => employee.id === state.selectedEmployeeId)
         ? state.selectedEmployeeId
         : employees[0]?.id ?? null;
       return {
         ...state,
         employees,
-        schedule: sanitizeLoadedSchedule(state.monthKey, state.schedule, employees),
-        scheduleMeta: sanitizeScheduleMeta(state.monthKey, state.scheduleMeta, employees),
-        availabilityImport: normalizeStoredAvailability(state.availabilityImport, state.monthKey, employees),
+        schedule: state.schedule,
+        scheduleMeta: state.scheduleMeta,
+        availabilityImport: state.availabilityImport,
         selectedEmployeeId
       };
     }
@@ -181,23 +182,8 @@ export function scheduleReducer(state, action) {
     }
 
     case 'ADD_EMPLOYEE': {
-      const newEmployee = normalizeEmployee({
-        ...action.payload,
-        id: action.payload?.id ?? createId()
-      });
-
-      const employees = [...state.employees, newEmployee];
-      const schedule = structuredClone(state.schedule);
-      const scheduleMeta = structuredClone(state.scheduleMeta);
-      const monthMeta = getMonthMeta(state.monthKey);
-
-      for (const day of monthMeta.days) {
-        schedule[day.dayNumber] = schedule[day.dayNumber] ?? {};
-        scheduleMeta[day.dayNumber] = scheduleMeta[day.dayNumber] ?? {};
-        schedule[day.dayNumber][newEmployee.id] = SHIFT_CODES.EMPTY;
-      }
-
-      return { ...state, employees, schedule, scheduleMeta };
+      const person = normalizeEmployee({ ...action.payload, id: action.payload?.id ?? createId() });
+      return { ...state, employees: teamOrder([...state.employees, person]) };
     }
 
     case 'UPDATE_EMPLOYEE': {
@@ -205,33 +191,11 @@ export function scheduleReducer(state, action) {
       const employees = state.employees.map((employee) =>
         employee.id === id ? normalizeEmployee({ ...employee, ...updates, id }) : employee
       );
-      return { ...state, employees };
+      return { ...state, employees: teamOrder(employees) };
     }
 
     case 'DELETE_EMPLOYEE': {
-      const employeeId = action.payload;
-      const employees = state.employees.filter((employee) => employee.id !== employeeId);
-      const schedule = structuredClone(state.schedule);
-      const scheduleMeta = structuredClone(state.scheduleMeta);
-      const monthMeta = getMonthMeta(state.monthKey);
-
-      for (const day of monthMeta.days) {
-        if (schedule[day.dayNumber]) {
-          delete schedule[day.dayNumber][employeeId];
-        }
-        if (scheduleMeta[day.dayNumber]) {
-          delete scheduleMeta[day.dayNumber][employeeId];
-        }
-      }
-
-      return {
-        ...state,
-        employees,
-        schedule,
-        scheduleMeta,
-        selectedEmployeeId:
-          state.selectedEmployeeId === employeeId ? employees[0]?.id ?? null : state.selectedEmployeeId
-      };
+      return { ...state, employees: state.employees.map(person => person.id === action.payload ? { ...person, active: false } : person) };
     }
 
     case 'AUTO_FILL':
@@ -334,11 +298,9 @@ export function useScheduleStore() {
 
 function isScheduleMutation(action) {
   return [
-    'ADD_EMPLOYEE',
     'AUTO_FILL',
     'CLEAR_GENERATED',
     'CYCLE_CELL',
-    'DELETE_EMPLOYEE',
     'GENERATE_SCHEDULE',
     'IMPORT_AVAILABILITY',
     'REDO',
@@ -475,6 +437,7 @@ function normalizeEmployee(employee) {
     ...employee,
     id: employee.id,
     name: employee.name ?? '',
+    active: employee.active !== false,
     role: employee.role === ROLE.RESPONSIBLE ? ROLE.RESPONSIBLE : ROLE.OPERATOR,
     targetShifts: Number(employee.targetShifts ?? employee.monthlyTargetShifts ?? 8),
     maxNightShifts: Number(employee.maxNightShifts ?? 6),

@@ -981,3 +981,18 @@ select {
   }
 }
 
+
+.employeeCard__order {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+}
+
+.employeeCard__order button {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.employeeCard__delete {
+  white-space: nowrap;
+}

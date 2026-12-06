@@ -7,6 +7,8 @@ import { validateSchedule } from './engine/validation';
 import {
   deleteEmployeeById,
   loadEmployeesOnce,
+  subscribeEmployees,
+  moveEmployeeById,
   upsertEmployee
 } from './services/employeesRepository';
 import { signInWithGoogle, startAuthListener } from './services/authGate';
@@ -72,7 +74,6 @@ export default function App() {
   const [userTheme, setUserTheme] = useState(null);
   const [cloudEnabled, setCloudEnabled] = useState(() => !isCloudDisabled());
   const exportRef = useRef(null);
-  const startupLoadedUidRef = useRef('');
   const cloudUnsubRef = useRef(null);
   const authorizedRef = useRef(false);
   const employeesReadyRef = useRef(false);
@@ -286,7 +287,6 @@ export default function App() {
     if (!authorized) {
       setEmployeesReady(false);
       setUserTheme(null);
-      startupLoadedUidRef.current = '';
       autoSaveReadyRef.current = false;
       lastSavedSignaturesRef.current.clear();
       pendingAutoSaveRef.current.clear();
@@ -309,37 +309,13 @@ export default function App() {
       return () => {};
     }
 
-    if (startupLoadedUidRef.current === uid) {
-      return () => {};
-    }
-
-    startupLoadedUidRef.current = uid;
     let cancelled = false;
-
-    (async () => {
-      try {
-        const [employees, theme] = await Promise.all([loadEmployeesOnce(), loadUserTheme(uid)]);
-        if (cancelled) {
-          return;
-        }
-
-        dispatch({ type: 'SET_EMPLOYEES', payload: employees });
-        setUserTheme(theme);
-        setEmployeesReady(true);
-      } catch {
-        if (cancelled) {
-          return;
-        }
-
-        setMessage('טעינת עובדים והגדרות מהענן נכשלה');
-        setEmployeesReady(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [authorized, authUser?.uid, dispatch]);
+    const unsubscribe = subscribeEmployees(employees => {
+      if (!cancelled) { dispatch({ type: 'SET_EMPLOYEES', payload: employees }); setEmployeesReady(true); }
+    }, () => { if (!cancelled) { setEmployeesReady(false); setMessage('טעינת הצוות נכשלה. בדקו חיבור והרשאות.'); } });
+    loadUserTheme(uid).then(theme => { if (!cancelled) setUserTheme(theme); }).catch(() => {});
+    return () => { cancelled = true; unsubscribe(); };
+  }, [authorized, authUser?.uid, cloudEnabled]);
 
   useEffect(() => {
     clearCloudSubscription();
@@ -575,61 +551,38 @@ export default function App() {
         ? crypto.randomUUID()
         : Math.random().toString(36).slice(2, 11);
 
-    const employee = { ...payload, id };
-    dispatch({ type: 'ADD_EMPLOYEE', payload: employee });
-
-    if (!isFirebaseConfigured) {
-      return;
-    }
-
     try {
-      await upsertEmployee(employee);
-    } catch {
-      setMessage('שמירת עובד לענן נכשלה');
-    }
+      await upsertEmployee({ ...payload, id, create: true });
+      dispatch({ type: 'SET_EMPLOYEES', payload: await loadEmployeesOnce() });
+      setMessage('העובד/ת נוספו והצוות עודכן גם בלוח האילוצים.');
+    } catch (error) { setMessage(error.message || 'שמירת עובד לענן נכשלה'); }
   };
 
   const handleUpdateEmployee = async (id, updates) => {
-    if (!authorized) {
-      setMessage('אין הרשאה למערכת');
-      return;
-    }
-
-    dispatch({ type: 'UPDATE_EMPLOYEE', payload: { id, updates } });
-
-    if (!isFirebaseConfigured) {
-      return;
-    }
-
-    const current = state.employees.find((employee) => employee.id === id);
-    if (!current) {
-      return;
-    }
-
+    if (!authorized) return;
     try {
-      await upsertEmployee({ ...current, ...updates, id });
-    } catch {
-      setMessage('עדכון עובד בענן נכשל');
-    }
+      await upsertEmployee({ id, ...updates });
+      dispatch({ type: 'SET_EMPLOYEES', payload: await loadEmployeesOnce() });
+      setMessage('פרטי העובד/ת עודכנו גם בלוח האילוצים.');
+    } catch (error) { setMessage(error.message || 'עדכון עובד בענן נכשל'); }
   };
 
-  const handleDeleteEmployee = async (id) => {
-    if (!authorized) {
-      setMessage('אין הרשאה למערכת');
-      return;
-    }
-
-    dispatch({ type: 'DELETE_EMPLOYEE', payload: id });
-
-    if (!isFirebaseConfigured) {
-      return;
-    }
-
+  const handleDeleteEmployee = async id => {
+    if (!authorized) return;
     try {
       await deleteEmployeeById(id);
-    } catch {
-      setMessage('מחיקת עובד מהענן נכשלה');
-    }
+      dispatch({ type: 'SET_EMPLOYEES', payload: await loadEmployeesOnce() });
+      setMessage('העובד/ת הוגדרו כלא פעילים. השיבוצים וההיסטוריה נשמרו.');
+    } catch (error) { setMessage(error.message || 'עדכון עובד בענן נכשל'); }
+  };
+
+  const handleMoveEmployee = async (id, offset) => {
+    if (!authorized) return;
+    try {
+      await moveEmployeeById(id, offset);
+      dispatch({ type: 'SET_EMPLOYEES', payload: await loadEmployeesOnce() });
+      setMessage('סדר הצוות עודכן גם בלוח האילוצים.');
+    } catch (error) { setMessage(error.message); }
   };
 
   const handleSaveDayEvent = (dayNumber, dayEvent) => {
@@ -884,6 +837,7 @@ export default function App() {
           onAdd={handleAddEmployee}
           onUpdate={handleUpdateEmployee}
           onDelete={handleDeleteEmployee}
+          onMove={handleMoveEmployee}
         />
       </main>
 

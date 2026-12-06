@@ -106,6 +106,7 @@ function isAvailableForShift(
   schedule,
   ignoreSoftLimits = false
 ) {
+  if (employee.active === false) return false;
   const currentCell = getCellValue(dayCells[employee.id]);
   if (currentCell !== SHIFT_CODES.EMPTY) {
     return false;

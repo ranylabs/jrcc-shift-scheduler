@@ -20,7 +20,7 @@ const SHIFT_TYPES = [
   { code: SHIFT_CODES.NIGHT, label: 'לילה' }
 ];
 
-export default function EmployeePanel({ employees, selectedEmployeeId, onSelectEmployee, onAdd, onUpdate, onDelete }) {
+export default function EmployeePanel({ employees, selectedEmployeeId, onSelectEmployee, onAdd, onUpdate, onDelete, onMove }) {
   const [openEditorId, setOpenEditorId] = useState(null);
   const [forms, setForms] = useState({ [CREATE_KEY]: EMPTY_FORM });
 
@@ -147,7 +147,7 @@ export default function EmployeePanel({ employees, selectedEmployeeId, onSelectE
       ) : null}
 
       <div className="employeePanel__list">
-        {employees.map((employee) => {
+        {employees.map((employee, index) => {
           const isOpen = openEditorId === employee.id;
           const isSelected = selectedEmployeeId === employee.id;
 
@@ -158,19 +158,24 @@ export default function EmployeePanel({ employees, selectedEmployeeId, onSelectE
             >
               <button type="button" className="employeeCard__select" onClick={() => toggleEditor(employee.id)}>
                 <span>{employee.name}</span>
-                <span>{employee.role}</span>
+                <span>{employee.role}{employee.active === false ? ' · לא פעיל/ה' : ''}</span>
               </button>
               <button
                 type="button"
                 className="employeeCard__delete"
                 onClick={(event) => {
                   event.stopPropagation();
-                  onDelete(employee.id);
+                  if (employee.active === false) onUpdate(employee.id, { active: true });
+                  else onDelete(employee.id);
                   setOpenEditorId((current) => (current === employee.id ? null : current));
                 }}
               >
-                מחיקה
+                {employee.active === false ? 'הפעלה מחדש' : 'הפוך ללא פעיל'}
               </button>
+              <div className="employeeCard__order">
+                <button type="button" aria-label={`הזזת ${employee.name} למעלה`} disabled={!onMove || index === 0} onClick={() => onMove(employee.id, -1)}>↑</button>
+                <button type="button" aria-label={`הזזת ${employee.name} למטה`} disabled={!onMove || index === employees.length - 1} onClick={() => onMove(employee.id, 1)}>↓</button>
+              </div>
 
               {isOpen ? (
                 <div className="employeeEditorWrap">

@@ -1,42 +1,15 @@
-﻿import { collection, deleteDoc, doc, getDocs, orderBy, query, setDoc } from 'firebase/firestore';
-import { isCloudDisabled } from './cloudMode';
+import * as sdk from 'firebase/firestore';
+import { isCloudDisabled, trackCloudListener } from './cloudMode';
 import { db, isFirebaseConfigured } from './firebase';
+import { createTeamStore } from './teamStore.js';
 
-const COLLECTION = 'employees';
-
-export async function loadEmployeesOnce() {
-  if (isCloudDisabled() || !isFirebaseConfigured || !db) {
-    return [];
-  }
-
-  const employeesQuery = query(collection(db, COLLECTION), orderBy('name'));
-  const snapshot = await getDocs(employeesQuery);
-  return snapshot.docs.map((item) => ({
-    id: item.id,
-    ...item.data()
-  }));
+function store() {
+  if (isCloudDisabled() || !isFirebaseConfigured || !db) throw new Error('עדכון צוות דורש חיבור פעיל לענן.');
+  return createTeamStore(db, sdk);
 }
-
-export async function upsertEmployee(employee) {
-  if (isCloudDisabled()) {
-    return;
-  }
-
-  if (!isFirebaseConfigured || !db) {
-    throw new Error('הענן לא מוגדר.');
-  }
-
-  await setDoc(doc(db, COLLECTION, employee.id), employee, { merge: true });
-}
-
-export async function deleteEmployeeById(employeeId) {
-  if (isCloudDisabled()) {
-    return;
-  }
-
-  if (!isFirebaseConfigured || !db) {
-    throw new Error('הענן לא מוגדר.');
-  }
-
-  await deleteDoc(doc(db, COLLECTION, employeeId));
-}
+export async function loadEmployeesOnce() { return store().load(); }
+export function subscribeEmployees(onChange, onError) { return trackCloudListener(store().subscribe(onChange, onError)); }
+export async function upsertEmployee(employee) { return store().save(employee); }
+export async function moveEmployeeById(id, offset) { return store().move(id, offset); }
+// Compatibility name for old callers: deactivation preserves every source record and assignment.
+export async function deleteEmployeeById(id) { return store().save({ id, active: false }); }
