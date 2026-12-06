@@ -12,7 +12,7 @@ import {
 import { signInWithGoogle, startAuthListener } from './services/authGate';
 import { disableCloud, enableCloud, isCloudDisabled } from './services/cloudMode';
 import { isFirebaseConfigured } from './services/firebase';
-import { loadScheduleByMonth, saveScheduleByMonth, subscribeScheduleByMonth } from './services/scheduleRepository';
+import { loadScheduleByMonth, saveScheduleByMonth, saveAvailabilityByMonth, subscribeScheduleByMonth } from './services/scheduleRepository';
 import { loadUserTheme } from './services/userSettingsRepository';
 import {
   clearScheduleDirty,
@@ -24,6 +24,9 @@ import CalendarGrid from './ui/components/CalendarGrid';
 import EmployeePanel from './ui/components/EmployeePanel';
 import ThemePanel from './ui/components/ThemePanel';
 import Toolbar from './ui/components/Toolbar';
+import AvailabilityImportDialog from './ui/components/AvailabilityImportDialog';
+import { buildAvailabilityImport, findAvailabilityConflicts } from './engine/availabilityImport';
+import { listenForAvailabilityTransfer } from './services/availabilityTransfer';
 
 const PDF_EXPORT_WIDTH_PX = 1122;
 
@@ -59,6 +62,8 @@ export default function App() {
   const [compactMode, setCompactMode] = useState(true);
   const [themePanelOpen, setThemePanelOpen] = useState(false);
   const [exportMode, setExportMode] = useState(false);
+  const [availabilityOpen, setAvailabilityOpen] = useState(false);
+  const [incomingAvailability, setIncomingAvailability] = useState(null);
   const [pdfExportMode, setPdfExportMode] = useState(false);
   const [message, setMessage] = useState('לחיצה על תא מחליפה בין: ריק -> בוקר -> לילה -> X');
   const [employeesReady, setEmployeesReady] = useState(false);
@@ -94,6 +99,14 @@ export default function App() {
     () => state.employees.find((employee) => employee.id === state.selectedEmployeeId) ?? null,
     [state.employees, state.selectedEmployeeId]
   );
+
+  useEffect(() => {
+    if (!authorized || !employeesReady) return;
+    return listenForAvailabilityTransfer({
+      onReceive: payload => { setIncomingAvailability(payload); setAvailabilityOpen(true); },
+      onError: message => setMessage(message)
+    });
+  }, [authorized, employeesReady]);
   const printMonthLabel = formatPrintMonthLabel(state.monthKey);
   const printDateLabel = formatPrintDate(new Date());
 
@@ -122,11 +135,14 @@ export default function App() {
       schedule: structuredClone(scheduleState.schedule ?? {}),
       scheduleMeta: structuredClone(scheduleState.scheduleMeta ?? {}),
       dayEvents: structuredClone(scheduleState.dayEvents ?? {}),
+      availabilityImport: structuredClone(scheduleState.availabilityImport ?? null),
+      availabilityOnly: dirtyToken?.startsWith('availability:') === true,
       signature: serializeScheduleState(
         scheduleState.monthKey,
         scheduleState.schedule ?? {},
         scheduleState.scheduleMeta ?? {},
-        scheduleState.dayEvents ?? {}
+        scheduleState.dayEvents ?? {},
+        scheduleState.availabilityImport ?? null
       ),
       dirtyToken
     });
@@ -170,10 +186,13 @@ export default function App() {
         pendingAutoSaveRef.current.delete(monthKey);
 
         try {
-          await saveScheduleByMonth(nextSave.monthKey, {
+          if (nextSave.availabilityOnly) {
+            await saveAvailabilityByMonth(nextSave.monthKey, nextSave.availabilityImport);
+          } else await saveScheduleByMonth(nextSave.monthKey, {
             schedule: nextSave.schedule,
             scheduleMeta: nextSave.scheduleMeta,
-            dayEvents: nextSave.dayEvents
+            dayEvents: nextSave.dayEvents,
+            availabilityImport: nextSave.availabilityImport
           });
 
           if (isCloudDisabled()) {
@@ -213,7 +232,8 @@ export default function App() {
     const schedule = loaded?.schedule ?? {};
     const scheduleMeta = loaded?.scheduleMeta ?? {};
     const dayEvents = loaded?.dayEvents ?? {};
-    const cloudSignature = serializeScheduleState(monthKey, schedule, scheduleMeta, dayEvents);
+    const availabilityImport = loaded?.availabilityImport ?? null;
+    const cloudSignature = serializeScheduleState(monthKey, schedule, scheduleMeta, dayEvents, availabilityImport);
     lastSavedSignaturesRef.current.set(monthKey, cloudSignature);
 
     const dirtyToken = getScheduleDirtyToken(monthKey);
@@ -227,7 +247,8 @@ export default function App() {
         monthKey,
         currentState.schedule,
         currentState.scheduleMeta,
-        currentState.dayEvents
+        currentState.dayEvents,
+        currentState.availabilityImport ?? null
       );
 
       if (localSignature !== cloudSignature) {
@@ -241,7 +262,7 @@ export default function App() {
 
     dispatch({
       type: 'LOAD_MONTH',
-      payload: { schedule, scheduleMeta, dayEvents }
+      payload: { schedule, scheduleMeta, dayEvents, availabilityImport }
     });
     return { ignored: false, hasLocalEdits: false };
   };
@@ -436,7 +457,8 @@ export default function App() {
       state.monthKey,
       state.schedule,
       state.scheduleMeta,
-      state.dayEvents
+      state.dayEvents,
+      state.availabilityImport ?? null
     );
     if (signature === lastSavedSignaturesRef.current.get(state.monthKey)) {
       clearScheduleDirty(state.monthKey, dirtyToken);
@@ -492,6 +514,16 @@ export default function App() {
     }
 
     await loadScheduleForMonth(state.monthKey, false);
+  };
+
+  const handleImportAvailability = (data, mapping) => {
+    if (!authorized || !employeesReady || busy) throw new Error('יש להמתין להתחברות ולטעינת החודש.');
+    const current = latestScheduleStateRef.current;
+    const imported = buildAvailabilityImport(data, current.employees, mapping, current.monthKey);
+    const conflicts = findAvailabilityConflicts(imported, current.schedule, current.employees);
+    dispatch({ type: 'IMPORT_AVAILABILITY', payload: { data, mapping } });
+    setAvailabilityOpen(false); setIncomingAvailability(null);
+    setMessage(`אי־הזמינות נקלטה. השיבוצים נשמרו${conflicts.length ? ` · ${conflicts.length} התנגשויות לבדיקה` : ''}`);
   };
 
   const handleAddEmployee = async (payload) => {
@@ -677,7 +709,8 @@ export default function App() {
       const result = applyCloudSnapshot(monthKey, {
         schedule: normalizedSchedule,
         scheduleMeta: normalizedMeta,
-        dayEvents: loaded.dayEvents ?? {}
+        dayEvents: loaded.dayEvents ?? {},
+        availabilityImport: loaded.availabilityImport ?? null
       });
 
       if (result.ignored) {
@@ -736,6 +769,16 @@ export default function App() {
         onLoad={handleLoad}
         onExportPdf={handleExportPdf}
         onExportCalendar={handleExportCalendar}
+        onImportAvailability={() => { setIncomingAvailability(null); setAvailabilityOpen(true); }}
+      />
+      <AvailabilityImportDialog
+        open={availabilityOpen}
+        onClose={() => { setAvailabilityOpen(false); setIncomingAvailability(null); }}
+        state={state}
+        busy={busy || !employeesReady}
+        incoming={incomingAvailability}
+        onImport={handleImportAvailability}
+        onMonthChange={setMonth}
       />
       {cloudDisabled ? (
         <div className="cloudBanner no-print" dir="rtl">
@@ -784,6 +827,7 @@ export default function App() {
             monthDays={monthMeta.days}
             employees={state.employees}
             schedule={state.schedule}
+            availabilityImport={state.availabilityImport}
             dayEvents={state.dayEvents}
             dayIssues={validation.dayIssues}
             dayShiftCountStatus={validation.dayShiftCountStatus}
@@ -815,12 +859,13 @@ export default function App() {
   );
 }
 
-function serializeScheduleState(monthKey, schedule, scheduleMeta, dayEvents = {}) {
+function serializeScheduleState(monthKey, schedule, scheduleMeta, dayEvents = {}, availabilityImport = null) {
   return JSON.stringify({
     monthKey,
     schedule,
     scheduleMeta,
-    dayEvents
+    dayEvents,
+    availabilityImport
   });
 }
 

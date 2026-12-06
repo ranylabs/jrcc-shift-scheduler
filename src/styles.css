@@ -15,6 +15,57 @@ select {
   font: inherit;
 }
 
+.availability-import {
+  width: min(850px, calc(100% - 28px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: 1px solid #bccbd5;
+  border-radius: 12px;
+  padding: 24px;
+  color: var(--text, #18384b);
+  background: var(--panel-bg, white);
+  box-shadow: 0 20px 80px #16324733;
+  direction: rtl;
+}
+.availability-import::backdrop { background: #102a4055; }
+.availability-import h2 { margin: 0; font-size: 1.35rem; }
+.availability-import h3 { font-size: 1rem; margin: 0 0 6px; }
+.availability-import p { line-height: 1.7; margin: 6px 0 14px; }
+.availability-import__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.availability-import__heading p,.availability-import__mapping p { font-size: .9rem; color: var(--muted-text, #5b7282); }
+.availability-import button,.availability-import select,.availability-import input { font: inherit; }
+.availability-import button { cursor: pointer; min-height: 42px; padding: 8px 14px; border: 1px solid #bacbd5; border-radius: 7px; background: white; color: #24465b; }
+.availability-import button:disabled { opacity: .5; cursor: not-allowed; }
+.availability-import :focus-visible { outline: 3px solid #377ea0; outline-offset: 2px; }
+.availability-import__close { font-size: 22px !important; min-width: 42px; }
+.availability-import__file { display: flex; flex-direction: column; gap: 9px; padding: 14px; border: 1px dashed #8ea7b6; border-radius: 8px; font-size: .95rem; }
+.availability-import__file input { width: 100%; min-height: 36px; }
+.availability-import__summary { font-size: .9rem; overflow-wrap: anywhere; }
+.availability-import__mapping { margin: 20px 0; }
+.availability-import__mapping label { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(180px, 1.3fr); gap: 14px; align-items: center; padding: 9px 0; border-bottom: 1px solid #d6e0e6; }
+.availability-import__mapping select { width: 100%; min-height: 42px; border: 1px solid #b7c8d5; background: white; color: #24465b; border-radius: 6px; padding: 7px; }
+.availability-import__notice { background: #eef5f8; border: 1px solid #c7d8e2; border-radius: 8px; padding: 12px; line-height: 1.8; font-size: .9rem; margin-block: 12px; }
+.availability-import__conflicts { background: #fff4e4; border: 1px solid #d9b880; color: #76521b; border-radius: 8px; padding: 12px; font-size: .9rem; line-height: 1.8; margin-block: 12px; max-height: 180px; overflow: auto; }
+.availability-import__conflicts strong { display: block; }
+.availability-import__table { overflow: auto; max-height: 260px; border: 1px solid #cbd6dd; border-radius: 8px; }
+.availability-import__table table { width: 100%; border-collapse: collapse; text-align: right; font-size: .9rem; }
+.availability-import__table caption { text-align: right; padding: 10px; font-weight: 600; }
+.availability-import__table th,.availability-import__table td { padding: 9px 12px; border-top: 1px solid #d3dfe6; white-space: nowrap; }
+.availability-import__table th { background: #edf3f6; position: sticky; top: 0; }
+.availability-import__table .has-conflict { background: #fff3e2; }
+.availability-import__error { color: #a02c35; font-size: .95rem; }
+.availability-import__actions { display: flex; gap: 10px; margin-top: 20px; }
+.availability-import__actions button:first-child { background: #0c6a53; color: white; border-color: #0c6a53; }
+.schedule-cell.has-availability { position: relative; }
+.availability-marker { display: inline-flex; align-items: center; justify-content: center; background: #e4edf7; color: #315c83; border-radius: 4px; font-size: 12px; min-width: 19px; padding: 2px; line-height: 1.2; }
+.availability-marker--alongside { position: absolute; bottom: 1px; right: 1px; font-size: 9px; padding: 1px; min-width: 15px; }
+.schedule-cell.has-availability-conflict { outline: 2px solid #ac6331; outline-offset: -2px; }
+@media(max-width:600px) {
+  .availability-import { padding: 17px 13px; }
+  .availability-import__mapping label { grid-template-columns: 1fr; gap: 6px; }
+  .availability-import__heading p { font-size: .8rem; }
+}
+
 .app {
   min-height: 100vh;
   display: flex;

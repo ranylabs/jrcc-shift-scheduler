@@ -1,22 +1,26 @@
-﻿import { useMemo } from 'react';
-import { CELL_CYCLE, ROLE, SHIFT_CODES } from '../engine/constants';
-import { normalizeCellText } from '../engine/textNormalize';
-import { normalizeUnavailableShiftsByWeekday } from '../engine/employeeAvailability';
-import { getCurrentMonthKey, getMonthMeta } from '../engine/dateUtils';
-import { generateSchedule } from '../engine/generator';
-import { useHistoryReducer } from './historyState';
+import { useMemo } from 'react';
+import { CELL_CYCLE, ROLE, SHIFT_CODES } from '../engine/constants.js';
+import { normalizeCellText } from '../engine/textNormalize.js';
+import { normalizeUnavailableShiftsByWeekday } from '../engine/employeeAvailability.js';
+import { getCurrentMonthKey, getMonthMeta } from '../engine/dateUtils.js';
+import { generateSchedule } from '../engine/generator.js';
+import { buildAvailabilityImport, normalizeStoredAvailability } from '../engine/availabilityImport.js';
+import { useHistoryReducer } from './historyState.js';
 
 const DEFAULT_NAMES = ['נועה', 'עמית', 'ליאור', 'מאיה', 'דניאל', 'גל', 'יעל', 'עומר', 'רוני', 'עדי', 'שי', 'ניב'];
 const HISTORY_OPTIONS = { storagePrefix: 'JRCC_SCHEDULE_HISTORY_V1' };
 const SCHEDULE_DIRTY_STORAGE_PREFIX = 'JRCC_SCHEDULE_DIRTY_V1';
 const scheduleDirtyTokens = new Map();
 
-export function markScheduleDirty(monthKey) {
+export function markScheduleDirty(monthKey, scope = 'schedule') {
   if (!monthKey) {
     return '';
   }
 
-  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const currentToken = getScheduleDirtyToken(monthKey);
+  // An availability-only import must not write the schedule map back to Firestore.
+  const prefix = scope === 'availability' && (!currentToken || currentToken.startsWith('availability:')) ? 'availability' : 'schedule';
+  const token = `${prefix}:${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   scheduleDirtyTokens.set(monthKey, token);
   try {
     if (typeof window !== 'undefined') {
@@ -85,6 +89,7 @@ export function createInitialState(monthKey = getCurrentMonthKey()) {
     schedule,
     scheduleMeta: {},
     dayEvents: {},
+    availabilityImport: null,
     selectedEmployeeId: employees[0]?.id ?? null
   };
 }
@@ -98,7 +103,8 @@ export function scheduleReducer(state, action) {
         monthKey,
         schedule: {},
         scheduleMeta: {},
-        dayEvents: {}
+        dayEvents: {},
+        availabilityImport: null
       };
     }
 
@@ -112,6 +118,7 @@ export function scheduleReducer(state, action) {
         employees,
         schedule: sanitizeLoadedSchedule(state.monthKey, state.schedule, employees),
         scheduleMeta: sanitizeScheduleMeta(state.monthKey, state.scheduleMeta, employees),
+        availabilityImport: normalizeStoredAvailability(state.availabilityImport, state.monthKey, employees),
         selectedEmployeeId
       };
     }
@@ -129,6 +136,13 @@ export function scheduleReducer(state, action) {
         return state;
       }
       return { ...state, dayEvents };
+    }
+
+    case 'IMPORT_AVAILABILITY': {
+      const imported = buildAvailabilityImport(action.payload.data, state.employees, action.payload.mapping, state.monthKey);
+      if (JSON.stringify(imported) === JSON.stringify(state.availabilityImport ?? null)) return state;
+      // The import changes constraints only; existing assignments retain their references.
+      return { ...state, availabilityImport: imported };
     }
 
     case 'SET_CELL': {
@@ -260,11 +274,13 @@ export function scheduleReducer(state, action) {
       const nextSchedule = sanitizeLoadedSchedule(state.monthKey, normalized.schedule, state.employees);
       const nextScheduleMeta = sanitizeScheduleMeta(state.monthKey, normalized.scheduleMeta, state.employees);
       const nextDayEvents = sanitizeDayEvents(state.monthKey, action.payload?.dayEvents);
+      const nextAvailability = normalizeStoredAvailability(action.payload?.availabilityImport, state.monthKey, state.employees);
 
       if (
         areNestedMapsEqual(state.schedule, nextSchedule) &&
         areNestedMapsEqual(state.scheduleMeta, nextScheduleMeta) &&
-        areDayEventsEqual(state.dayEvents, nextDayEvents)
+        areDayEventsEqual(state.dayEvents, nextDayEvents) &&
+        JSON.stringify(state.availabilityImport ?? null) === JSON.stringify(nextAvailability)
       ) {
         return state;
       }
@@ -273,7 +289,8 @@ export function scheduleReducer(state, action) {
         ...state,
         schedule: nextSchedule,
         scheduleMeta: nextScheduleMeta,
-        dayEvents: nextDayEvents
+        dayEvents: nextDayEvents,
+        availabilityImport: nextAvailability
       };
     }
 
@@ -295,7 +312,7 @@ export function useScheduleStore() {
         action.type === 'REPLACE' || action.type === 'RESET'
           ? action.payload?.monthKey ?? state.monthKey
           : state.monthKey;
-      markScheduleDirty(monthKey);
+      markScheduleDirty(monthKey, action.type === 'IMPORT_AVAILABILITY' ? 'availability' : 'schedule');
     }
     historyDispatch(action);
   };
@@ -323,6 +340,7 @@ function isScheduleMutation(action) {
     'CYCLE_CELL',
     'DELETE_EMPLOYEE',
     'GENERATE_SCHEDULE',
+    'IMPORT_AVAILABILITY',
     'REDO',
     'REPLACE',
     'RESET',

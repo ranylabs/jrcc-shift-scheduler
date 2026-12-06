@@ -1,10 +1,12 @@
 ﻿import { normalizeCellText } from '../../engine/textNormalize';
 import ScheduleCell from './ScheduleCell';
+import { getDateBlockedShifts } from '../../engine/availabilityImport';
 
 export default function CalendarGrid({
   monthDays,
   employees,
   schedule,
+  availabilityImport,
   dayEvents = {},
   dayIssues,
   dayShiftCountStatus,
@@ -67,6 +69,8 @@ export default function CalendarGrid({
                   >
                     <ScheduleCell
                       value={normalizeCellValue(schedule?.[day.dayNumber]?.[employee.id])}
+                      blockedShifts={getDateBlockedShifts(availabilityImport, day.date, employee.id)}
+                      label={`${employee.name}, ${day.date}`}
                       onClick={() => onCellClick(day.dayNumber, employee.id)}
                     />
                   </div>
