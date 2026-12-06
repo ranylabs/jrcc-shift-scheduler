@@ -156,29 +156,40 @@ export default function EmployeePanel({ employees, selectedEmployeeId, onSelectE
               key={employee.id}
               className={isOpen || isSelected ? 'employeeCard employeeCard--active' : 'employeeCard'}
             >
-              <button type="button" className="employeeCard__select" onClick={() => toggleEditor(employee.id)}>
-                <span>{employee.name}</span>
-                <span>{employee.role}{employee.active === false ? ' · לא פעיל/ה' : ''}</span>
-              </button>
-              <button
-                type="button"
-                className="employeeCard__delete"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  if (employee.active === false) onUpdate(employee.id, { active: true });
-                  else onDelete(employee.id);
-                  setOpenEditorId((current) => (current === employee.id ? null : current));
-                }}
-              >
-                {employee.active === false ? 'הפעלה מחדש' : 'הפוך ללא פעיל'}
-              </button>
-              <div className="employeeCard__order">
-                <button type="button" aria-label={`הזזת ${employee.name} למעלה`} disabled={!onMove || index === 0} onClick={() => onMove(employee.id, -1)}>↑</button>
-                <button type="button" aria-label={`הזזת ${employee.name} למטה`} disabled={!onMove || index === employees.length - 1} onClick={() => onMove(employee.id, 1)}>↓</button>
+              <div className="employeeCard__summary">
+                <button
+                  type="button"
+                  className="employeeCard__select"
+                  aria-expanded={isOpen}
+                  aria-controls={`employee-editor-${employee.id}`}
+                  onClick={() => toggleEditor(employee.id)}
+                >
+                  <span>{employee.name}</span>
+                  <small>{employee.role}{employee.active === false ? ' · לא פעיל/ה' : ''}</small>
+                </button>
+                <div className="employeeCard__actions">
+                  <div className="employeeCard__order">
+                    <button type="button" aria-label={`הזזת ${employee.name} למעלה`} disabled={!onMove || index === 0} onClick={() => onMove(employee.id, -1)}>↑</button>
+                    <button type="button" aria-label={`הזזת ${employee.name} למטה`} disabled={!onMove || index === employees.length - 1} onClick={() => onMove(employee.id, 1)}>↓</button>
+                  </div>
+                  <button
+                    type="button"
+                    className="employeeCard__delete"
+                    aria-label={`${employee.active === false ? 'הפעלה מחדש' : 'הפיכה ללא פעיל'}: ${employee.name}`}
+                    title={employee.active === false ? 'הפעלה מחדש' : 'הפיכה ללא פעיל ושמירת ההיסטוריה'}
+                    onClick={() => {
+                      if (employee.active === false) onUpdate(employee.id, { active: true });
+                      else onDelete(employee.id);
+                      setOpenEditorId((current) => (current === employee.id ? null : current));
+                    }}
+                  >
+                    {employee.active === false ? 'הפעלה' : 'השבתה'}
+                  </button>
+                </div>
               </div>
 
               {isOpen ? (
-                <div className="employeeEditorWrap">
+                <div className="employeeEditorWrap" id={`employee-editor-${employee.id}`}>
                   <EmployeeEditor
                     form={formById[employee.id] ?? mapEmployeeToForm(employee)}
                     submitLabel="שמירה"
