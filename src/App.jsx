@@ -25,7 +25,7 @@ import EmployeePanel from './ui/components/EmployeePanel';
 import ThemePanel from './ui/components/ThemePanel';
 import Toolbar from './ui/components/Toolbar';
 import AvailabilityImportDialog from './ui/components/AvailabilityImportDialog';
-import { buildAvailabilityImport, findAvailabilityConflicts } from './engine/availabilityImport';
+import { automaticAvailabilityMapping, buildAvailabilityImport, findAvailabilityConflicts } from './engine/availabilityImport';
 import { listenForAvailabilityTransfer } from './services/availabilityTransfer';
 
 const PDF_EXPORT_WIDTH_PX = 1122;
@@ -64,6 +64,8 @@ export default function App() {
   const [exportMode, setExportMode] = useState(false);
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const [incomingAvailability, setIncomingAvailability] = useState(null);
+  const [pendingTransfer, setPendingTransfer] = useState(null);
+  const processingTransferRef = useRef(false);
   const [pdfExportMode, setPdfExportMode] = useState(false);
   const [message, setMessage] = useState('לחיצה על תא מחליפה בין: ריק -> בוקר -> לילה -> X');
   const [employeesReady, setEmployeesReady] = useState(false);
@@ -103,7 +105,7 @@ export default function App() {
   useEffect(() => {
     if (!authorized || !employeesReady) return;
     return listenForAvailabilityTransfer({
-      onReceive: payload => { setIncomingAvailability(payload); setAvailabilityOpen(true); },
+      onReceive: payload => new Promise((resolve, reject) => setPendingTransfer({ payload, resolve, reject })),
       onError: message => setMessage(message)
     });
   }, [authorized, employeesReady]);
@@ -525,6 +527,42 @@ export default function App() {
     setAvailabilityOpen(false); setIncomingAvailability(null);
     setMessage(`אי־הזמינות נקלטה. השיבוצים נשמרו${conflicts.length ? ` · ${conflicts.length} התנגשויות לבדיקה` : ''}`);
   };
+
+  useEffect(() => {
+    if (!pendingTransfer || !authorized || !employeesReady || processingTransferRef.current) return;
+    const { payload, resolve, reject } = pendingTransfer;
+    if (!cloudEnabled || isCloudDisabled()) {
+      setIncomingAvailability(payload); setAvailabilityOpen(true); setPendingTransfer(null);
+      setMessage('אין חיבור לענן. הנתונים ממתינים לייבוא ידני.'); resolve('review'); return;
+    }
+    if (busy || !autoSaveReadyRef.current) return;
+    const mapping = automaticAvailabilityMapping(payload, state.employees);
+    if (!mapping) {
+      setIncomingAvailability(payload); setAvailabilityOpen(true); setPendingTransfer(null);
+      setMessage('נדרשת התאמה של אנשי צוות לפני ייבוא.'); resolve('review'); return;
+    }
+    if (state.monthKey !== payload.month) {
+      setMonth(payload.month);
+      return;
+    }
+    processingTransferRef.current = true;
+    (async () => {
+      try {
+        const current = latestScheduleStateRef.current;
+        const imported = buildAvailabilityImport(payload, current.employees, mapping, payload.month);
+        const conflicts = findAvailabilityConflicts(imported, current.schedule, current.employees);
+        await saveAvailabilityByMonth(payload.month, imported);
+        if (!authorizedRef.current || !cloudEnabledRef.current || isCloudDisabled()) throw new Error('לא ניתן לאמת שמירה בענן.');
+        if (latestScheduleStateRef.current.monthKey === payload.month) {
+          dispatch({ type: 'IMPORT_AVAILABILITY', payload: { data: payload, mapping } });
+        }
+        setMessage(`אי־הזמינות לחודש ${payload.month} נקלטה ונשמרה בענן. השיבוצים נשמרו${conflicts.length ? ` · ${conflicts.length} התנגשויות לבדיקה` : ''}`);
+        resolve('applied');
+      } catch (error) {
+        setMessage(error.message || 'העברת אי־הזמינות נכשלה.'); reject(error);
+      } finally { processingTransferRef.current = false; setPendingTransfer(null); }
+    })();
+  }, [pendingTransfer, authorized, employeesReady, busy, cloudEnabled, state.monthKey, state.employees]);
 
   const handleAddEmployee = async (payload) => {
     if (!authorized) {

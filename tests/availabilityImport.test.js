@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAvailabilityImport, findAvailabilityConflicts, getDateBlockedShifts, isValidDate, normalizeAvailabilityPayload, normalizeStoredAvailability, parseAvailabilityFile, SKIP_EMPLOYEE, suggestEmployeeMapping } from '../src/engine/availabilityImport.js';
+import { automaticAvailabilityMapping, buildAvailabilityImport, findAvailabilityConflicts, getDateBlockedShifts, isValidDate, normalizeAvailabilityPayload, normalizeStoredAvailability, parseAvailabilityFile, SKIP_EMPLOYEE, suggestEmployeeMapping } from '../src/engine/availabilityImport.js';
 import { createInitialState, scheduleReducer, markScheduleDirty, getScheduleDirtyToken, clearScheduleDirty } from '../src/state/scheduleState.js';
 import { generateSchedule } from '../src/engine/generator.js';
 import { validateSchedule } from '../src/engine/validation.js';
@@ -72,6 +72,20 @@ test('requires complete explicit mapping and prevents mapping two source employe
   const data = payload(); data.employees.push({ id: 'source-b', name: 'אחר' }); data.entries.push({ ...data.entries[0], employeeId: 'source-b' });
   assert.throws(() => buildAvailabilityImport(data, people, { 'source-a': 'target-a', 'source-b': 'target-a' }, '2028-04'), /שני עובדים/);
   assert.deepEqual(buildAvailabilityImport(payload(), people, { 'source-a': SKIP_EMPLOYEE }, '2028-04').byDate, {});
+});
+
+test('shared employee identity overrides an old reviewed mapping to another row', () => {
+  const data = payload(); data.employees[0].id = 'target-a'; data.entries[0].employeeId = 'target-a';
+  assert.deepEqual(suggestEmployeeMapping(data, [...people].reverse(), { 'target-a': 'target-b' }), { 'target-a': 'target-a' });
+});
+
+test('direct transfer accepts shared identities independent of row order and rejects uncertain people', () => {
+  const data = payload(); data.employees[0].id = 'target-a'; data.entries[0].employeeId = 'target-a';
+  assert.deepEqual(automaticAvailabilityMapping(data, [...people].reverse()), { 'target-a': 'target-a' });
+  assert.equal(automaticAvailabilityMapping(payload(), people), null);
+  assert.equal(automaticAvailabilityMapping(data, [{ ...people[0], name: 'עובד אחר' }]), null);
+  assert.equal(automaticAvailabilityMapping(data, [people[0], people[0]]), null);
+  assert.deepEqual(automaticAvailabilityMapping(payload([]), people), {});
 });
 test('rejects wrong-month import without modifying the target', () => { assert.throws(() => buildAvailabilityImport(payload(), people, mapping, '2028-05'), /לעבור לחודש/); });
 test('import preserves assignments, generated/manual metadata, recurring restrictions and day events', () => {

@@ -100,11 +100,24 @@ function parseCsv(text) {
 export function suggestEmployeeMapping(payload, employees, previous = {}) {
   const used = new Set(payload.entries.map(entry => entry.employeeId)), mapping = {};
   for (const source of payload.employees.filter(employee => used.has(employee.id))) {
+    const exact = employees.find(employee => employee.id === source.id);
+    if (exact) { mapping[source.id] = exact.id; continue; }
     const stored = previous[source.id];
     if (employees.some(employee => employee.id === stored)) { mapping[source.id] = stored; continue; }
-    const exact = employees.find(employee => employee.id === source.id);
     const matches = employees.filter(employee => employee.name.trim() === source.name.trim());
-    mapping[source.id] = exact?.id || (matches.length === 1 ? matches[0].id : '');
+    mapping[source.id] = matches.length === 1 ? matches[0].id : '';
+  }
+  return mapping;
+}
+
+/** Direct handoffs use shared identities only; ambiguous/file mappings still get a review. */
+export function automaticAvailabilityMapping(rawPayload, employees) {
+  const payload = normalizeAvailabilityPayload(rawPayload);
+  const used = new Set(payload.entries.map(entry => entry.employeeId)), mapping = {};
+  for (const source of payload.employees.filter(employee => used.has(employee.id))) {
+    const matches = employees.filter(employee => employee.id === source.id);
+    if (matches.length !== 1 || matches[0].name.trim() !== source.name.trim()) return null;
+    mapping[source.id] = source.id;
   }
   return mapping;
 }

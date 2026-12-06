@@ -25,8 +25,8 @@ export default function ScheduleCell({ value, onClick, blockedShifts = [], label
       aria-label={`${accessibleLabel}${label ? `, שיבוץ ${label}` : ', ללא שיבוץ'}${unavailableLabel ? `, אי־זמינות ${unavailableLabel}` : ''}${conflict ? ', התנגשות עם השיבוץ' : ''}`}
       title={unavailableLabel ? `אי־זמינות: ${unavailableLabel}${conflict ? ' · השיבוץ הקיים נשמר ודורש בדיקה' : ''}` : undefined}
     >
-      <span className={`schedule-cell__letter schedule-cell__letter--${variantValue || 'empty'}`}>{label}</span>
-      {unavailableLabel ? <span className={`availability-marker${label ? ' availability-marker--alongside' : ''}`} aria-hidden="true">{unavailableLabel}</span> : null}
+      <span className={`schedule-cell__letter schedule-cell__letter--${variantValue || 'empty'}`}>{label || unavailableLabel}</span>
+      {unavailableLabel && label ? <span className="availability-marker availability-marker--alongside" aria-hidden="true">{unavailableLabel}</span> : null}
     </button>
   );
 }

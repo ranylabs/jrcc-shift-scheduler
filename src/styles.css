@@ -56,10 +56,6 @@ select {
 .availability-import__error { color: #a02c35; font-size: .95rem; }
 .availability-import__actions { display: flex; gap: 10px; margin-top: 20px; }
 .availability-import__actions button:first-child { background: #0c6a53; color: white; border-color: #0c6a53; }
-.schedule-cell.has-availability { position: relative; }
-.availability-marker { display: inline-flex; align-items: center; justify-content: center; background: #e4edf7; color: #315c83; border-radius: 4px; font-size: 12px; min-width: 19px; padding: 2px; line-height: 1.2; }
-.availability-marker--alongside { position: absolute; bottom: 1px; right: 1px; font-size: 9px; padding: 1px; min-width: 15px; }
-.schedule-cell.has-availability-conflict { outline: 2px solid #ac6331; outline-offset: -2px; }
 @media(max-width:600px) {
   .availability-import { padding: 17px 13px; }
   .availability-import__mapping label { grid-template-columns: 1fr; gap: 6px; }
@@ -326,6 +322,11 @@ select {
   margin: 0 !important;
   padding: 0 !important;
   gap: 0 !important;
+}
+
+@media screen and (max-width: 760px) {
+  .calendarWrap { overflow-x: auto; }
+  .calendarWrap .grid { min-width: calc(var(--employee-col-width) + var(--calendar-day-count) * max(34px, calc(var(--shift-letter-size) * 1.6))); }
 }
 
 .grid__employeeCell,
@@ -609,6 +610,35 @@ select {
   text-shadow: none !important;
   border: none !important;
   filter: none !important;
+}
+
+.schedule-cell.has-availability {
+  position: relative;
+  overflow: hidden;
+}
+.schedule-cell .availability-marker--alongside {
+  position: absolute;
+  inset-inline-end: 3px;
+  bottom: 3px;
+  max-width: calc(100% - 6px);
+  font-family: inherit;
+  font-size: max(10px, calc(var(--shift-letter-size) * .58));
+  font-weight: var(--shift-letter-weight);
+  color: var(--shift-letter-color);
+  line-height: 1;
+  white-space: nowrap;
+}
+.schedule-cell.has-availability:has(.availability-marker--alongside) .schedule-cell__letter {
+  padding-bottom: max(12px, calc(var(--shift-letter-size) * .6)) !important;
+}
+.schedule-cell.has-availability-conflict,
+.schedule-cell.has-availability-conflict:hover,
+.schedule-cell.has-availability-conflict:focus {
+  box-shadow: inset 0 0 0 2px #ac6331 !important;
+}
+.schedule-cell:focus-visible {
+  outline: 2px solid var(--text) !important;
+  outline-offset: -3px;
 }
 
 .employeePanel {

@@ -15,13 +15,15 @@ export function listenForAvailabilityTransfer({ host = window, origins = calenda
   if (!host.opener || !/^[a-zA-Z0-9-]{16,80}$/.test(transferId || '') || !origins.has(sourceOrigin)) return () => {};
   let received = false;
   const sendReady = () => { if (!received) host.opener.postMessage({ type: 'jrcc.availability.ready', transferId }, sourceOrigin); };
-  const receive = event => {
+  const receive = async event => {
     if (received || event.source !== host.opener || event.origin !== sourceOrigin || event.data?.type !== 'jrcc.availability.data' || event.data.transferId !== transferId) return;
     try {
       const raw = event.data.payload;
       if (new TextEncoder().encode(JSON.stringify(raw)).length > MAX_AVAILABILITY_FILE_BYTES) throw new Error('נתוני ההעברה גדולים מדי.');
       const payload = normalizeAvailabilityPayload(raw);
-      onReceive(payload); received = true; host.clearInterval(timer);
+      received = true; host.clearInterval(timer);
+      const result = await onReceive(payload);
+      if (result === 'applied') host.opener.postMessage({ type: 'jrcc.availability.applied', transferId }, sourceOrigin);
       host.opener.postMessage({ type: 'jrcc.availability.received', transferId }, sourceOrigin);
     } catch (error) {
       onError(error.message);

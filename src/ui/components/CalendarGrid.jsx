@@ -19,7 +19,7 @@ export default function CalendarGrid({
 
   return (
     <div className="calendarWrap">
-      <div className="grid" dir="rtl" style={{ gridTemplateColumns: columnTemplate }}>
+      <div className="grid" dir="rtl" style={{ gridTemplateColumns: columnTemplate, '--calendar-day-count': monthDays.length }}>
         {renderHeaderRows(monthDays, 'top', dayEvents)}
 
         {hasDayAnnotations ? (
