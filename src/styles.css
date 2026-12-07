@@ -639,11 +639,6 @@ select {
 .schedule-cell.has-availability:has(.availability-marker--alongside) .schedule-cell__letter {
   padding-bottom: max(12px, calc(var(--shift-letter-size) * .6)) !important;
 }
-.schedule-cell.has-availability-conflict,
-.schedule-cell.has-availability-conflict:hover,
-.schedule-cell.has-availability-conflict:focus {
-  box-shadow: inset 0 0 0 2px #ac6331 !important;
-}
 .schedule-cell:focus-visible {
   outline: 2px solid var(--text) !important;
   outline-offset: -3px;
