@@ -28,7 +28,7 @@ export default function ScheduleCell({ value, onClick, blockedShifts = [], label
       title={unavailableLabel ? `אי־זמינות: ${unavailableLabel}${conflict ? ' · השיבוץ הקיים נשמר ודורש בדיקה' : ''}` : undefined}
     >
       <span className={`schedule-cell__letter schedule-cell__letter--${variantValue || 'empty'}${availabilityOnly ? ' schedule-cell__letter--availability' : ''}${partialOnly ? ' schedule-cell__letter--partial-availability' : ''}`}>{label || unavailableLabel}</span>
-      {unavailableLabel && label ? <span className="availability-marker availability-marker--alongside" aria-hidden="true">{unavailableLabel}</span> : null}
+      {unavailableLabel && label ? <span className={`availability-marker availability-marker--alongside${blockedShifts.length === 1 ? ' availability-marker--partial' : ''}`} aria-hidden="true">{unavailableLabel}</span> : null}
     </button>
   );
 }

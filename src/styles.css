@@ -957,12 +957,14 @@ select {
   display: none !important;
 }
 
-.app.pdf-export .schedule-cell:is(.schedule-cell--M, .schedule-cell--N):has(.availability-marker--alongside) .schedule-cell__letter {
+.app.pdf-export .schedule-cell:is(.schedule-cell--M, .schedule-cell--N):has(.availability-marker--alongside) .schedule-cell__letter,
+.app.pdf-export .schedule-cell:has(.availability-marker--partial) .schedule-cell__letter {
   padding-bottom: 0 !important;
 }
 
-.app.pdf-export .schedule-cell__letter.schedule-cell__letter--partial-availability {
-  font-size: calc(var(--shift-letter-size) * .5) !important;
+.app.pdf-export .schedule-cell__letter--partial-availability,
+.app.pdf-export .availability-marker--partial {
+  display: none !important;
 }
 
 .app.pdf-export .app__main {
