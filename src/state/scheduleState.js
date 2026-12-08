@@ -7,6 +7,7 @@ import { getCurrentMonthKey, getMonthMeta } from '../engine/dateUtils.js';
 import { generateSchedule } from '../engine/generator.js';
 import { buildAvailabilityImport, normalizeStoredAvailability } from '../engine/availabilityImport.js';
 import { useHistoryReducer } from './historyState.js';
+import { hasAvailabilityWrite } from '../services/scheduleWrite.js';
 
 const DEFAULT_NAMES = ['נועה', 'עמית', 'ליאור', 'מאיה', 'דניאל', 'גל', 'יעל', 'עומר', 'רוני', 'עדי', 'שי', 'ניב'];
 const HISTORY_OPTIONS = { storagePrefix: 'JRCC_SCHEDULE_HISTORY_V1' };
@@ -20,7 +21,9 @@ export function markScheduleDirty(monthKey, scope = 'schedule') {
 
   const currentToken = getScheduleDirtyToken(monthKey);
   // An availability-only import must not write the schedule map back to Firestore.
-  const prefix = scope === 'availability' && (!currentToken || currentToken.startsWith('availability:')) ? 'availability' : 'schedule';
+  const availability = scope === 'availability' || scope === 'all' || hasAvailabilityWrite(currentToken);
+  const onlyAvailability = scope === 'availability' && (!currentToken || currentToken.startsWith('availability:'));
+  const prefix = onlyAvailability ? 'availability' : availability ? 'schedule:availability' : 'schedule';
   const token = `${prefix}:${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   scheduleDirtyTokens.set(monthKey, token);
   try {
@@ -276,7 +279,8 @@ export function useScheduleStore() {
         action.type === 'REPLACE' || action.type === 'RESET'
           ? action.payload?.monthKey ?? state.monthKey
           : state.monthKey;
-      markScheduleDirty(monthKey, action.type === 'IMPORT_AVAILABILITY' ? 'availability' : 'schedule');
+      const scope = action.type === 'IMPORT_AVAILABILITY' ? 'availability' : ['UNDO','REDO','REPLACE','RESET'].includes(action.type) ? 'all' : 'schedule';
+      markScheduleDirty(monthKey, scope);
     }
     historyDispatch(action);
   };

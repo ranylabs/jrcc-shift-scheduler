@@ -15,6 +15,7 @@ import { signInWithGoogle, startAuthListener } from './services/authGate';
 import { disableCloud, enableCloud, isCloudDisabled } from './services/cloudMode';
 import { isFirebaseConfigured } from './services/firebase';
 import { loadScheduleByMonth, saveScheduleByMonth, saveAvailabilityByMonth, subscribeScheduleByMonth } from './services/scheduleRepository';
+import { assignmentWritePayload } from './services/scheduleWrite';
 import { loadUserTheme } from './services/userSettingsRepository';
 import {
   clearScheduleDirty,
@@ -191,12 +192,7 @@ export default function App() {
         try {
           if (nextSave.availabilityOnly) {
             await saveAvailabilityByMonth(nextSave.monthKey, nextSave.availabilityImport);
-          } else await saveScheduleByMonth(nextSave.monthKey, {
-            schedule: nextSave.schedule,
-            scheduleMeta: nextSave.scheduleMeta,
-            dayEvents: nextSave.dayEvents,
-            availabilityImport: nextSave.availabilityImport
-          });
+          } else await saveScheduleByMonth(nextSave.monthKey, assignmentWritePayload(nextSave));
 
           if (isCloudDisabled()) {
             if (!pendingAutoSaveRef.current.has(monthKey)) {
