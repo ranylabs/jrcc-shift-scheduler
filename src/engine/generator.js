@@ -1,8 +1,9 @@
-import { SHIFT_CODES, ROLE } from './constants';
-import { getMonthMeta } from './dateUtils';
-import { isEmployeeUnavailableForShift } from './employeeAvailability';
+import { SHIFT_CODES, ROLE } from './constants.js';
+import { getMonthMeta } from './dateUtils.js';
+import { isEmployeeUnavailableForShift } from './employeeAvailability.js';
+import { getDateBlockedShifts } from './availabilityImport.js';
 
-export function generateSchedule({ monthKey, employees, schedule, scheduleMeta }) {
+export function generateSchedule({ monthKey, employees, schedule, scheduleMeta, availabilityImport }) {
   const nextSchedule = structuredClone(schedule);
   const nextScheduleMeta = structuredClone(scheduleMeta ?? {});
   const month = getMonthMeta(monthKey);
@@ -14,7 +15,7 @@ export function generateSchedule({ monthKey, employees, schedule, scheduleMeta }
 
     fillShift({
       employees,
-      day,
+      day: { ...day, availabilityImport },
       dayCells: nextSchedule[day.dayNumber],
       dayMeta: nextScheduleMeta[day.dayNumber],
       shiftCode: SHIFT_CODES.MORNING,
@@ -25,7 +26,7 @@ export function generateSchedule({ monthKey, employees, schedule, scheduleMeta }
 
     fillShift({
       employees,
-      day,
+      day: { ...day, availabilityImport },
       dayCells: nextSchedule[day.dayNumber],
       dayMeta: nextScheduleMeta[day.dayNumber],
       shiftCode: SHIFT_CODES.NIGHT,
@@ -105,12 +106,13 @@ function isAvailableForShift(
   schedule,
   ignoreSoftLimits = false
 ) {
+  if (employee.active === false) return false;
   const currentCell = getCellValue(dayCells[employee.id]);
   if (currentCell !== SHIFT_CODES.EMPTY) {
     return false;
   }
 
-  if (isEmployeeUnavailableForShift(employee, day.weekday, shiftCode)) {
+  if (isEmployeeUnavailableForShift(employee, day.weekday, shiftCode, getDateBlockedShifts(day.availabilityImport, day.date, employee.id))) {
     return false;
   }
 

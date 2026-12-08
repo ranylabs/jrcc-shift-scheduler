@@ -12,16 +12,14 @@ export async function saveScheduleByMonth(monthKey, payload) {
   assertFirebase();
 
   const ref = doc(db, COLLECTION, monthKey);
+  const write = { monthKey, ...payload, updatedAt: serverTimestamp() };
 
   try {
     await setDoc(
       ref,
-      {
-        monthKey,
-        ...payload,
-        updatedAt: serverTimestamp()
-      },
-      { merge: true }
+      write,
+      // Replace complete top-level maps, including a now-empty imported snapshot.
+      { mergeFields: Object.keys(write) }
     );
   } catch (error) {
     if (handleCloudDisableError(error)) {
@@ -30,6 +28,11 @@ export async function saveScheduleByMonth(monthKey, payload) {
 
     throw error;
   }
+}
+
+export function saveAvailabilityByMonth(monthKey, availabilityImport) {
+  // Explicitly excludes schedule/scheduleMeta/dayEvents; remote assignments are never touched.
+  return saveScheduleByMonth(monthKey, { availabilityImport });
 }
 
 export async function loadScheduleByMonth(monthKey) {
@@ -52,7 +55,8 @@ export async function loadScheduleByMonth(monthKey) {
       monthKey,
       schedule: data.schedule ?? {},
       scheduleMeta: data.scheduleMeta ?? {},
-      dayEvents: data.dayEvents ?? {}
+      dayEvents: data.dayEvents ?? {},
+      availabilityImport: data.availabilityImport ?? null
     };
   } catch (error) {
     if (handleCloudDisableError(error)) {
@@ -86,7 +90,8 @@ export function subscribeScheduleByMonth(monthKey, onUpdate, onError) {
           monthKey,
           schedule: data.schedule ?? {},
           scheduleMeta: data.scheduleMeta ?? {},
-          dayEvents: data.dayEvents ?? {}
+          dayEvents: data.dayEvents ?? {},
+          availabilityImport: data.availabilityImport ?? null
         });
       },
       (error) => {

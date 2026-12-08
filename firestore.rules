@@ -1,55 +1,182 @@
-﻿rules_version = '2';
+rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null && request.auth.token.email != null;
-    }
-
     function normalizedEmail() {
       return request.auth.token.email.lower();
     }
 
-    function isAdmin() {
-      return signedIn() && normalizedEmail() in [
-        'ranyakar@gmail.com',
-        'rcchaifa@gmail.com'
-      ];
-    }
-
-    function securityDocExists() {
-      return exists(/databases/$(database)/documents/appConfig/security);
-    }
-
-    function allowedEmails() {
-      return get(/databases/$(database)/documents/appConfig/security).data.allowedEmails;
-    }
-
     function isAllowedUser() {
-      return signedIn()
-        && securityDocExists()
-        && allowedEmails() is list
-        && normalizedEmail() in allowedEmails();
+      return request.auth != null
+        && request.auth.token.email != null
+        && normalizedEmail() in [
+          'ranyakar@gmail.com',
+          'rcchaifa@gmail.com'
+        ];
     }
 
-    match /appConfig/security {
-      allow read: if isAllowedUser() || isAdmin();
-      allow create, update, delete: if isAdmin();
+    // Shared roster: scheduler-owned public identity; private calendar access remains isolated.
+    function calSigned() {
+      return request.auth != null && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
-
-    match /schedules/{monthKey} {
-      allow read, write: if isAllowedUser();
+    function calAccess() {
+      return get(/databases/$(database)/documents/calendarAccess/$(request.auth.token.email.lower())).data;
     }
-
-    match /employees/{employeeId} {
-      allow read, write: if isAllowedUser();
+    function calEnabled() {
+      return calSigned() && exists(/databases/$(database)/documents/calendarAccess/$(request.auth.token.email.lower()))
+        && calAccess().active == true
+        && (calAccess().role == 'admin' || (get(/databases/$(database)/documents/calendarDirectory/$(calAccess().employeeId)).data.active == true
+          && get(/databases/$(database)/documents/calendarDirectory/$(calAccess().employeeId)).data.removedAt == null));
     }
-
-    match /users/{uid}/settings/{settingId} {
-      allow read, write: if isAllowedUser() && request.auth.uid == uid;
+    function calAdmin() { return calEnabled() && calAccess().role == 'admin'; }
+    function calEdit(employeeId) { return calEnabled() && (calAccess().role == 'admin' || calAccess().employeeId == employeeId); }
+    function calId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{1,128}$'); }
+    function calDate(date) {
+      let p = date.split('-');
+      return date is string && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && timestamp.date(int(p[0]), int(p[1]), int(p[2])) is timestamp;
     }
+    function calType(type) { return type == null || type in ['full', 'morning', 'night']; }
+    function calSubmissionOpen(month) {
+      let path = /databases/$(database)/documents/calendarMonthSettings/$(month);
+      return calAdmin() || !exists(path) || get(path).data.mode == 'open'
+        || (get(path).data.mode == 'deadline' && request.time < get(path).data.closesAt);
+    }
+    function calDayValid(id) {
+      let d = request.resource.data;
+      let a = getAfter(/databases/$(database)/documents/calendarActions/$(d.actionId)).data;
+      let old = exists(/databases/$(database)/documents/calendarDays/$(id)) ? resource.data : {};
+      return calEdit(d.employeeId) && calId(d.employeeId) && calSubmissionOpen(d.month)
+        && d.keys().hasOnly(['employeeId','date','month','type','revision','createdAt','updatedAt','updatedBy','actionId'])
+        && calDate(d.date) && d.month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && d.date.matches(d.month + '-[0-9]{2}') && id == d.employeeId + '_' + d.date
+        && calType(d.type) && d.revision == old.get('revision', 0) + 1
+        && d.createdAt == old.get('createdAt', request.time) && d.updatedAt == request.time && d.updatedBy == request.auth.uid
+        && a.actorId == request.auth.uid && a.employeeId == d.employeeId
+        && a.kind in ['availability.cycled','availability.saved','availability.deleted','availability.undone']
+        && a.createdAt == request.time && d.date in a.dates && a.type == d.type
+        && a.beforeTypes[d.date] == old.get('type', null);
+    }
+    function calProfileValid(id) {
+      let d = request.resource.data;
+      let existsBefore = exists(/databases/$(database)/documents/calendarProfiles/$(id));
+      let old = existsBefore ? resource.data : {};
+      let email = d.email;
+      let binding = email == '' ? {} : getAfter(/databases/$(database)/documents/calendarAccess/$(email)).data;
+      return calAdmin() && calId(id) && d.id == id
+        && exists(/databases/$(database)/documents/calendarDirectory/$(id))
+        && d.name == get(/databases/$(database)/documents/calendarDirectory/$(id)).data.name
+        && d.order == get(/databases/$(database)/documents/calendarDirectory/$(id)).data.order
+        && d.keys().hasOnly(['id','name','email','details','role','active','removedAt','order','createdAt','updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && email is string && (email == '' || (email == email.lower() && email.matches('^[^ @]+@[^ @]+[.][^ @]+$')))
+        && d.details is string && d.details.size() <= 160 && d.role in ['admin','employee']
+        && (d.role != 'admin' || email != '') && d.active is bool
+        && d.order is int && d.order >= 0 && d.order <= 10000
+        && (d.removedAt == null || (d.active == false && (d.removedAt == request.time || d.removedAt == old.get('removedAt', null))))
+        && d.createdAt == old.get('createdAt', request.time) && d.updatedAt == request.time
+        && (id != calAccess().employeeId || (d.role == 'admin' && d.active && d.removedAt == null && email == request.auth.token.email.lower()))
+        && (email == '' || (binding.employeeId == id && binding.role == d.role && binding.active == d.active))
+        && (old.get('email', '') == '' || old.email == email || !existsAfter(/databases/$(database)/documents/calendarAccess/$(old.email)));
+    }
+    match /calendarAccess/{email} {
+      allow get: if calSigned() && (request.auth.token.email.lower() == email || calAdmin());
+      allow list: if calAdmin();
+      allow create, update: if calAdmin()
+        && request.resource.data.keys().hasOnly(['employeeId','role','active'])
+        && (!exists(/databases/$(database)/documents/calendarAccess/$(email)) || resource.data.employeeId == request.resource.data.employeeId
+          || getAfter(/databases/$(database)/documents/calendarProfiles/$(resource.data.employeeId)).data.email != email)
+        && calId(request.resource.data.employeeId)
+        && getAfter(/databases/$(database)/documents/calendarProfiles/$(request.resource.data.employeeId)).data.email == email
+        && getAfter(/databases/$(database)/documents/calendarProfiles/$(request.resource.data.employeeId)).data.role == request.resource.data.role
+        && getAfter(/databases/$(database)/documents/calendarProfiles/$(request.resource.data.employeeId)).data.active == request.resource.data.active
+        && (email != request.auth.token.email.lower() || (request.resource.data.role == 'admin' && request.resource.data.active));
+      allow delete: if calAdmin() && email != request.auth.token.email.lower()
+        && getAfter(/databases/$(database)/documents/calendarProfiles/$(resource.data.employeeId)).data.email != email;
+    }
+    match /calendarProfiles/{id} {
+      allow get: if calAdmin() || (calEnabled() && calAccess().employeeId == id);
+      allow list: if calAdmin();
+      allow create, update: if calProfileValid(id);
+      allow delete: if false;
+    }
+    function sourceIdentityMatches(id, d) {
+      let source = getAfter(/databases/$(database)/documents/employees/$(id)).data;
+      return calId(id) && d.keys().hasOnly(['id','name','order','active','removedAt'])
+        && d.id == id && d.name == source.name && d.order == source.order
+        && d.active == source.active && d.removedAt == null;
+    }
+    function sourceEmployeeValid(id) {
+      let d = request.resource.data;
+      let identity = getAfter(/databases/$(database)/documents/calendarDirectory/$(id)).data;
+      return calId(id) && d.id == id && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.order is int && d.order >= 0 && d.order <= 10000 && d.active is bool
+        && identity.id == id && identity.name == d.name && identity.order == d.order
+        && identity.active == d.active && identity.removedAt == null;
+    }
+    match /employees/{id} {
+      allow read: if isAllowedUser();
+      allow create, update: if calSigned() && isAllowedUser() && sourceEmployeeValid(id);
+      allow delete: if false;
+    }
+    match /calendarDirectory/{id} {
+      allow read: if calEnabled() || isAllowedUser();
+      allow create, update: if calSigned() && isAllowedUser() && sourceIdentityMatches(id, request.resource.data);
+      allow delete: if false;
+    }
+    match /calendarDays/{id} {
+      allow read: if calEnabled();
+      allow create, update: if calDayValid(id);
+      allow delete: if false;
+    }
+    match /calendarNotes/{id} {
+      allow read: if calAdmin() || (calEnabled() && resource.data.authorId == calAccess().employeeId && resource.data.employeeId == calAccess().employeeId);
+      allow create, update: if calEdit(request.resource.data.employeeId)
+        && request.resource.data.keys().hasOnly(['employeeId','date','authorId','text','updatedBy','updatedAt'])
+        && calId(request.resource.data.employeeId) && calId(request.resource.data.authorId)
+        && (calAdmin() || request.resource.data.authorId == calAccess().employeeId)
+        && calDate(request.resource.data.date)
+        && id == request.resource.data.employeeId + '_' + request.resource.data.date + '_' + request.resource.data.authorId
+        && request.resource.data.text is string && request.resource.data.text.size() <= 1000
+        && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    match /calendarActions/{id} {
+      allow get: if calEnabled() && (calAdmin() || !exists(/databases/$(database)/documents/calendarActions/$(id)) || resource.data.actorId == request.auth.uid);
+      allow list: if calAdmin();
+      allow create: if calEdit(request.resource.data.employeeId)
+        && id.matches('^[a-f0-9-]{36}$')
+        && request.resource.data.keys().hasOnly(['actorId','actorEmployeeId','employeeId','employeeName','kind','dates','type','beforeTypes','createdAt'])
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.actorEmployeeId == calAccess().employeeId
+        && request.resource.data.employeeName == get(/databases/$(database)/documents/calendarDirectory/$(request.resource.data.employeeId)).data.name
+        && request.resource.data.kind in ['availability.cycled','availability.saved','availability.deleted','availability.undone','note.saved']
+        && request.resource.data.dates is list && request.resource.data.dates.size() >= 1 && request.resource.data.dates.size() <= 366
+        && request.resource.data.beforeTypes is map && request.resource.data.beforeTypes.size() <= 366
+        && calType(request.resource.data.type) && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    match /calendarMailDelivery/{id} { allow read: if calAdmin(); allow write: if false; }
+    match /calendarServerConfig/{id} { allow read: if calAdmin(); allow write: if false; }
+    match /calendarMonthSettings/{month} {
+      allow read: if calEnabled();
+      allow create, update: if calAdmin()
+        && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') && request.resource.data.month == month
+        && request.resource.data.keys().hasOnly(['month','mode','deadlineDate','closesAt','autoTransfer','pendingTransfer','revision','updatedAt','updatedBy'])
+        && request.resource.data.mode in ['open','deadline','locked']
+        && ((request.resource.data.deadlineDate == null && request.resource.data.closesAt == null && request.resource.data.mode != 'deadline')
+          || (calDate(request.resource.data.deadlineDate) && request.resource.data.closesAt is timestamp))
+        && request.resource.data.autoTransfer is bool
+        && request.resource.data.pendingTransfer == (request.resource.data.autoTransfer && request.resource.data.mode != 'open')
+        && request.resource.data.revision == (exists(/databases/$(database)/documents/calendarMonthSettings/$(month)) ? resource.data.revision + 1 : 1)
+        && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    match /calendarDeadlineTransfers/{id} { allow read: if calAdmin(); allow write: if false; }
 
-    match /{document=**} {
-      allow read, write: if false;
+    match /{collectionId}/{document=**} {
+      allow read, write: if isAllowedUser() && !(collectionId in ["employees","calendarAccess","calendarProfiles","calendarDirectory","calendarDays","calendarNotes","calendarActions","calendarMailDelivery","calendarServerConfig","calendarMonthSettings","calendarDeadlineTransfers"]);
     }
   }
 }
