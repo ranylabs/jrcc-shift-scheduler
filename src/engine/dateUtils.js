@@ -1,16 +1,23 @@
-import { WEEKDAY_LABELS } from './constants';
+import { WEEKDAY_LABELS } from './constants.js';
+
+function calendarDate(year, monthIndex, day = 1) {
+  const date = new Date(2000, 0, 1, 12);
+  date.setFullYear(year, monthIndex, day);
+  return date;
+}
 
 export function getMonthMeta(monthKey) {
   const [year, month] = monthKey.split('-').map(Number);
-  const daysInMonth = new Date(year, month, 0).getDate();
+  const daysInMonth = calendarDate(year, month, 0).getDate();
 
   const days = Array.from({ length: daysInMonth }, (_, index) => {
     const dayNumber = index + 1;
-    const date = new Date(year, month - 1, dayNumber);
+    const date = calendarDate(year, month - 1, dayNumber);
     const weekday = date.getDay();
 
     return {
       dayNumber,
+      date: `${monthKey}-${String(dayNumber).padStart(2, '0')}`,
       weekday,
       weekdayLabel: WEEKDAY_LABELS[weekday],
       isWeekend: weekday === 6
@@ -29,14 +36,14 @@ export function getCurrentMonthKey() {
 
 export function shiftMonth(monthKey, delta) {
   const [year, month] = monthKey.split('-').map(Number);
-  const date = new Date(year, month - 1 + delta, 1);
+  const date = calendarDate(year, month - 1 + delta);
   const nextMonth = String(date.getMonth() + 1).padStart(2, '0');
-  return `${date.getFullYear()}-${nextMonth}`;
+  return `${String(date.getFullYear()).padStart(4, '0')}-${nextMonth}`;
 }
 
 export function formatMonthLabel(monthKey) {
   const [year, month] = monthKey.split('-').map(Number);
-  const date = new Date(year, month - 1, 1);
+  const date = calendarDate(year, month - 1);
   return new Intl.DateTimeFormat('he-IL', {
     month: 'long',
     year: 'numeric'

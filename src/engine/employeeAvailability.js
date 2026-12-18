@@ -1,4 +1,4 @@
-import { SHIFT_CODES } from './constants';
+import { SHIFT_CODES } from './constants.js';
 
 const VALID_SHIFT_CODES = new Set([SHIFT_CODES.MORNING, SHIFT_CODES.NIGHT]);
 
@@ -23,7 +23,8 @@ export function normalizeUnavailableShiftsByWeekday(restrictions) {
   return normalized;
 }
 
-export function isEmployeeUnavailableForShift(employee, weekday, shiftCode) {
+export function isEmployeeUnavailableForShift(employee, weekday, shiftCode, dateBlockedShifts = []) {
+  if (dateBlockedShifts.includes(shiftCode)) return true;
   if ((employee?.unavailableWeekdays ?? []).includes(weekday)) {
     return true;
   }

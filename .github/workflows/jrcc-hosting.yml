@@ -1,0 +1,56 @@
+name: JRCC Hosting
+
+on:
+  push:
+    branches: [ 'codex/availability-import-20261206' ]
+    tags: [ 'jrcc-publish-*' ]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: jrcc-hosting-${{ github.repository }}-${{ startsWith(github.ref, 'refs/tags/jrcc-publish-') && 'publication' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the exact source commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Prepare public Firebase web configuration
+        run: node cloud/prepare-web-config.cjs
+      - name: Unit tests
+        run: npm test
+      - name: Build the production frontend
+        run: npm run build:firebase
+      - name: Authenticate with short-lived Google identity
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: workflow-arangement
+          workload_identity_provider: ${{ vars.JRCC_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.JRCC_HOSTING_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - name: Verify Hosting access without creating a release
+        env:
+          JRCC_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          JRCC_HOSTING_SITE: workflow-arangement
+        run: node cloud/check-hosting-access.cjs
+      - name: Verify Firebase CLI authentication with a read-only command
+        run: npx --yes firebase-tools@15.15.0 hosting:sites:list --project workflow-arangement --non-interactive
+      - name: Publish the explicitly tagged fix to its fixed Hosting site
+        if: startsWith(github.ref, 'refs/tags/jrcc-publish-')
+        run: npx --yes firebase-tools@15.15.0 deploy --only hosting --project workflow-arangement --non-interactive
+      - name: Record verification mode
+        if: ${{ !startsWith(github.ref, 'refs/tags/jrcc-publish-') }}
+        run: echo 'Checks passed. No Hosting release or production data was written.'

@@ -4,3 +4,12 @@ dist/
 .DS_Store
 desktop-wrapper/
 desktop-wrapper/**
+
+.firebase/
+*-debug.log
+
+.env.*
+!.env.example
+gha-creds-*.json
+service-account*.json
+*.pem

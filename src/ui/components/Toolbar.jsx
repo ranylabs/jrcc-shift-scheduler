@@ -18,7 +18,8 @@ export default function Toolbar({
   onToggleThemePanel,
   onLoad,
   onExportPdf,
-  onExportCalendar
+  onExportCalendar,
+  onImportAvailability
 }) {
   return (
     <div className="toolbar no-print">
@@ -55,6 +56,7 @@ export default function Toolbar({
         <button type="button" disabled={busy} onClick={onLoad}>
           טעינה
         </button>
+        <button type="button" disabled={busy} onClick={onImportAvailability}>ייבוא אי־זמינות</button>
         <button type="button" onClick={onExportPdf}>
           ייצוא PDF
         </button>

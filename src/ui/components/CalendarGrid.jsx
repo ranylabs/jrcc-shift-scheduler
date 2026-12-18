@@ -1,10 +1,13 @@
 ﻿import { normalizeCellText } from '../../engine/textNormalize';
 import ScheduleCell from './ScheduleCell';
+import { getDateBlockedShifts } from '../../engine/availabilityImport';
+import { visibleTeam } from '../../engine/teamDirectory.js';
 
 export default function CalendarGrid({
   monthDays,
   employees,
   schedule,
+  availabilityImport,
   dayEvents = {},
   dayIssues,
   dayShiftCountStatus,
@@ -17,7 +20,7 @@ export default function CalendarGrid({
 
   return (
     <div className="calendarWrap">
-      <div className="grid" dir="rtl" style={{ gridTemplateColumns: columnTemplate }}>
+      <div className="grid" dir="rtl" style={{ gridTemplateColumns: columnTemplate, '--calendar-day-count': monthDays.length }}>
         {renderHeaderRows(monthDays, 'top', dayEvents)}
 
         {hasDayAnnotations ? (
@@ -42,14 +45,14 @@ export default function CalendarGrid({
           </div>
         ) : null}
 
-        {employees.map((employee, rowIndex) => {
+        {visibleTeam(employees, schedule, availabilityImport).map((employee, rowIndex) => {
           const rowClass = rowIndex % 2 === 0 ? 'is-row-even' : 'is-row-odd';
 
           return (
             <div key={`row-${employee.id}`} className={`grid__row ${rowClass}`}>
               <div className="grid__employeeCell">
                 <div className="grid__employeeName">{employee.name}</div>
-                <div className="grid__employeeRole">{employee.role}</div>
+                <div className="grid__employeeRole">{employee.role}{employee.active === false ? ' · לא פעיל/ה' : ''}</div>
                 <div className="grid__employeeSummary no-export">{buildSummary(statsByEmployee?.[employee.id])}</div>
                 {(employeeIssues[employee.id] ?? []).length > 0 ? (
                   <div className="grid__employeeIssue">{employeeIssues[employee.id][0]}</div>
@@ -67,6 +70,8 @@ export default function CalendarGrid({
                   >
                     <ScheduleCell
                       value={normalizeCellValue(schedule?.[day.dayNumber]?.[employee.id])}
+                      blockedShifts={getDateBlockedShifts(availabilityImport, day.date, employee.id)}
+                      label={`${employee.name}, ${day.date}`}
                       onClick={() => onCellClick(day.dayNumber, employee.id)}
                     />
                   </div>

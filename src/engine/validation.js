@@ -1,8 +1,9 @@
-﻿import { SHIFT_CODES, ROLE } from './constants';
-import { getMonthMeta } from './dateUtils';
-import { isEmployeeUnavailableForShift } from './employeeAvailability';
+import { SHIFT_CODES, ROLE } from './constants.js';
+import { getMonthMeta } from './dateUtils.js';
+import { isEmployeeUnavailableForShift } from './employeeAvailability.js';
+import { getDateBlockedShifts } from './availabilityImport.js';
 
-export function validateSchedule({ monthKey, employees, schedule, scheduleMeta }) {
+export function validateSchedule({ monthKey, employees, schedule, scheduleMeta, availabilityImport }) {
   const month = getMonthMeta(monthKey);
   const dayIssues = {};
   const dayShiftCountStatus = {};
@@ -33,7 +34,7 @@ export function validateSchedule({ monthKey, employees, schedule, scheduleMeta }
       }
 
       const isWorkingShift = cell === SHIFT_CODES.MORNING || cell === SHIFT_CODES.NIGHT;
-      if (isWorkingShift && isEmployeeUnavailableForShift(employee, day.weekday, cell)) {
+      if (isWorkingShift && isEmployeeUnavailableForShift(employee, day.weekday, cell, getDateBlockedShifts(availabilityImport, day.date, employee.id))) {
         dayIssues[day.dayNumber] = dayIssues[day.dayNumber] ?? [];
         const isWholeDayBlocked = (employee.unavailableWeekdays ?? []).includes(day.weekday);
         const issue = isWholeDayBlocked

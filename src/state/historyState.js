@@ -3,6 +3,16 @@ import { useEffect, useMemo, useState } from 'react';
 const HISTORY_STORAGE_PREFIX = 'JRCC_HISTORY_V1';
 const LAST_MONTH_SUFFIX = '__last_month__';
 
+export function applyRosterToHistory(history, employees, reducer) {
+  const action = { type: 'SET_EMPLOYEES', payload: employees };
+  return {
+    ...history,
+    past: history.past.map(entry => reducer(entry, action)),
+    present: reducer(history.present, action),
+    future: history.future.map(entry => reducer(entry, action))
+  };
+}
+
 export function useHistoryReducer(reducer, initialPresent, options = {}) {
   const [history, setHistory] = useState(() => loadInitialHistory(initialPresent, options));
 
@@ -66,7 +76,7 @@ export function useHistoryReducer(reducer, initialPresent, options = {}) {
       if (action?.type === 'SET_MONTH') {
         const restored = loadStoredHistory(buildStorageKey(options, next?.monthKey));
         if (restored) {
-          return restored;
+          return applyRosterToHistory(restored, next.employees, reducer);
         }
 
         return {
@@ -77,11 +87,7 @@ export function useHistoryReducer(reducer, initialPresent, options = {}) {
       }
 
       if (action?.type === 'SET_EMPLOYEES') {
-        return {
-          past: current.past.map((entry) => reducer(entry, action)),
-          present: next,
-          future: current.future.map((entry) => reducer(entry, action))
-        };
+        return applyRosterToHistory(current, action.payload, reducer);
       }
 
       if (action?.type === 'LOAD_MONTH') {
